@@ -43,6 +43,8 @@ export default function PublicLinkStudioPage() {
 
   // Form Configuration State
   const [durationMinutes, setDurationMinutes] = useState('30');
+  const [timerMode, setTimerMode] = useState<'overall' | 'per-question'>('overall');
+  const [perQuestionDuration, setPerQuestionDuration] = useState('60');
   const [isPublicLinkEnabled, setIsPublicLinkEnabled] = useState(true);
   const [requireName, setRequireName] = useState(true);
   const [nameLabel, setNameLabel] = useState('Full Name');
@@ -91,6 +93,8 @@ export default function PublicLinkStudioPage() {
         const q = res.data;
         setQuiz(q);
         setDurationMinutes(String(q.duration || 30));
+        setTimerMode(q.timerMode === 'per-question' ? 'per-question' : 'overall');
+        setPerQuestionDuration(String(q.perQuestionDuration || 60));
 
         if (typeof q.isPublicLinkEnabled !== 'undefined') {
           setIsPublicLinkEnabled(q.isPublicLinkEnabled);
@@ -189,10 +193,17 @@ export default function PublicLinkStudioPage() {
       await publicQuizAPI.updatePublicConfig(quizId!, {
         isPublicLinkEnabled,
         publicRegistrationConfig: configPayload,
-        duration: parseInt(durationMinutes) || 30
+        duration: parseInt(durationMinutes) || 30,
+        timerMode,
+        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
       });
 
-      setQuiz((prev: any) => prev ? { ...prev, duration: parseInt(durationMinutes) || 30 } : prev);
+      setQuiz((prev: any) => prev ? {
+        ...prev,
+        duration: parseInt(durationMinutes) || 30,
+        timerMode,
+        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
+      } : prev);
       toast.success('Student Entry Form, Timer & Public Link settings saved successfully!');
     } catch (err: any) {
       console.error('Save error:', err);
@@ -231,7 +242,9 @@ export default function PublicLinkStudioPage() {
               <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-black uppercase">
                 🌐 Public Web Studio
               </Badge>
-              <span className="text-xs text-muted-foreground font-mono">{quiz?.questions?.length || 0} Questions • {durationMinutes || 30} Mins</span>
+              <span className="text-xs text-muted-foreground font-mono">
+                {quiz?.questions?.length || 0} Questions • {timerMode === 'per-question' ? `${perQuestionDuration || 60}s / Question` : `${durationMinutes || 30} Mins`}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5">
               {quiz?.title || 'Assessment'}
@@ -324,51 +337,112 @@ export default function PublicLinkStudioPage() {
             <CardContent className="p-6 space-y-6">
               {/* Quiz Timer / Duration Control */}
               <div className="p-4 rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-indigo-600" />
-                    <span className="text-xs font-black uppercase text-foreground">Quiz Timer / Duration (Minutes)</span>
+                    <span className="text-xs font-black uppercase text-foreground">
+                      {timerMode === 'per-question' ? 'Per-Question Timer (Seconds)' : 'Overall Quiz Timer (Minutes)'}
+                    </span>
                   </div>
-                  {parseInt(durationMinutes) >= 60 && (
-                    <Badge className="bg-indigo-600 text-white text-[10px] font-bold">
-                      {Math.floor(parseInt(durationMinutes) / 60)}h {parseInt(durationMinutes) % 60 > 0 ? `${parseInt(durationMinutes) % 60}m` : ''}
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <Input
-                    type="number"
-                    min="1"
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(e.target.value)}
-                    placeholder="30"
-                    className="h-10 w-full sm:w-32 text-xs font-black bg-white dark:bg-slate-900"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { label: '15m', value: '15' },
-                      { label: '30m', value: '30' },
-                      { label: '45m', value: '45' },
-                      { label: '1 hr', value: '60' },
-                      { label: '1.5 hr', value: '90' },
-                      { label: '2 hr', value: '120' }
-                    ].map((preset) => (
-                      <button
-                        key={preset.value}
-                        type="button"
-                        onClick={() => setDurationMinutes(preset.value)}
-                        className={cn(
-                          "px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
-                          durationMinutes === preset.value
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                            : "bg-white dark:bg-slate-900 text-muted-foreground border-border hover:bg-muted"
-                        )}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-2 gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-border">
+                    <button
+                      type="button"
+                      onClick={() => setTimerMode('overall')}
+                      className={cn(
+                        "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                        timerMode === 'overall' ? "bg-indigo-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Overall Quiz
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTimerMode('per-question')}
+                      className={cn(
+                        "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                        timerMode === 'per-question' ? "bg-indigo-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Per Question
+                    </button>
                   </div>
                 </div>
+                {timerMode === 'overall' ? (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <Input
+                      type="number"
+                      min="1"
+                      value={durationMinutes}
+                      onChange={(e) => setDurationMinutes(e.target.value)}
+                      placeholder="30"
+                      className="h-10 w-full sm:w-32 text-xs font-black bg-white dark:bg-slate-900"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: '15m', value: '15' },
+                        { label: '30m', value: '30' },
+                        { label: '45m', value: '45' },
+                        { label: '1 hr', value: '60' },
+                        { label: '1.5 hr', value: '90' },
+                        { label: '2 hr', value: '120' }
+                      ].map((preset) => (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          onClick={() => setDurationMinutes(preset.value)}
+                          className={cn(
+                            "px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
+                            durationMinutes === preset.value
+                              ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                              : "bg-white dark:bg-slate-900 text-muted-foreground border-border hover:bg-muted"
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <Input
+                        type="number"
+                        min="5"
+                        value={perQuestionDuration}
+                        onChange={(e) => setPerQuestionDuration(e.target.value)}
+                        placeholder="60"
+                        className="h-10 w-full sm:w-32 text-xs font-black bg-white dark:bg-slate-900"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: '30s', value: '30' },
+                          { label: '45s', value: '45' },
+                          { label: '60s', value: '60' },
+                          { label: '90s', value: '90' },
+                          { label: '2m', value: '120' },
+                          { label: '3m', value: '180' }
+                        ].map((preset) => (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => setPerQuestionDuration(preset.value)}
+                            className={cn(
+                              "px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
+                              perQuestionDuration === preset.value
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                : "bg-white dark:bg-slate-900 text-muted-foreground border-border hover:bg-muted"
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      Each question has its own countdown timer. When time expires, it auto-advances to the next question and disables going back.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Field 1: Full Name */}
@@ -648,7 +722,7 @@ export default function PublicLinkStudioPage() {
               </Badge>
               <h3 className="font-black text-lg text-white leading-tight">{quiz?.title}</h3>
               <p className="text-[11px] text-slate-300">
-                {quiz?.numQuestions || quiz?.questions?.length || 0} Questions • {durationMinutes || 30} Mins Duration
+                {quiz?.numQuestions || quiz?.questions?.length || 0} Questions • {timerMode === 'per-question' ? `${perQuestionDuration || 60}s Per Question` : `${durationMinutes || 30} Mins Duration`}
               </p>
             </div>
 

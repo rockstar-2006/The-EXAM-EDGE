@@ -21,6 +21,7 @@ export interface Question {
   marks?: number;
   difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
   imageUrl?: string;
+  timeLimit?: number;
   isBookmarked?: boolean;
   isSelected?: boolean;
 }
@@ -35,6 +36,8 @@ export interface Quiz {
   numQuestions: number;
   questionType: string;
   duration?: number; // in minutes
+  timerMode?: 'overall' | 'per-question';
+  perQuestionDuration?: number; // in seconds
   difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
 }
 

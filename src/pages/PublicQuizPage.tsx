@@ -93,6 +93,8 @@ export default function PublicQuizPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
+  const [timerMode, setTimerMode] = useState<'overall' | 'per-question'>('overall');
+  const [perQuestionDuration, setPerQuestionDuration] = useState<number>(60);
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<any>(null);
@@ -304,17 +306,31 @@ export default function PublicQuizPage() {
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
-          clearInterval(timer);
-          toast.info('Time expired! Submitting your examination...');
-          handleSubmitQuiz();
-          return 0;
+          if (timerMode === 'per-question') {
+            if (currentIdx < questions.length - 1) {
+              const nextIdx = currentIdx + 1;
+              toast.info(`Time up for Question ${currentIdx + 1}! Moving to next question...`);
+              setCurrentIdx(nextIdx);
+              return (questions[nextIdx] as any)?.timeLimit || perQuestionDuration || 60;
+            } else {
+              clearInterval(timer);
+              toast.info('Time expired! Submitting your examination...');
+              handleSubmitQuiz();
+              return 0;
+            }
+          } else {
+            clearInterval(timer);
+            toast.info('Time expired! Submitting your examination...');
+            handleSubmitQuiz();
+            return 0;
+          }
         }
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [phase, timeLeft]);
+  }, [phase, timeLeft, timerMode, currentIdx, questions, perQuestionDuration]);
 
   // Auto-save answers every 5 seconds
   useEffect(() => {
@@ -403,10 +419,23 @@ export default function PublicQuizPage() {
 
       if (res.data?.success) {
         const receivedQuestions: Question[] = res.data.questions || [];
+        const mode: 'overall' | 'per-question' =
+          res.data.timerMode === 'per-question' || quizInfo?.timerMode === 'per-question'
+            ? 'per-question'
+            : 'overall';
+        const pqSec = Number(res.data.perQuestionDuration || quizInfo?.perQuestionDuration || 60);
+
         setAttemptId(res.data.attemptId);
         setQuestions(receivedQuestions);
         setAnswers(new Array(receivedQuestions.length).fill(''));
-        setTimeLeft((res.data.duration || quizInfo?.duration || 30) * 60);
+        setTimerMode(mode);
+        setPerQuestionDuration(pqSec);
+
+        if (mode === 'per-question') {
+          setTimeLeft((receivedQuestions[0] as any)?.timeLimit || pqSec);
+        } else {
+          setTimeLeft((res.data.duration || quizInfo?.duration || 30) * 60);
+        }
 
         setPhase('active');
         toast.success('Examination active. Good luck!');
@@ -632,6 +661,11 @@ export default function PublicQuizPage() {
                 <li>You are allowed up to <strong>3 strikes</strong> before the exam auto-submits.</li>
                 <li><strong>Copying and right-clicking</strong> are disabled.</li>
                 <li>Your answers are <strong>automatically saved</strong> as you select them.</li>
+                {(quizInfo?.timerMode === 'per-question' || timerMode === 'per-question') && (
+                  <li className="text-indigo-700 font-bold">
+                    <strong>Per-Question Timer ({quizInfo?.perQuestionDuration || perQuestionDuration || 60}s/question):</strong> Each question auto-advances when its timer ends, and <strong>you cannot go back</strong> to previous questions.
+                  </li>
+                )}
               </ul>
             </div>
 
@@ -722,7 +756,9 @@ export default function PublicQuizPage() {
             <div className="flex flex-wrap items-center gap-2.5 pt-2">
               <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 px-3 py-1 font-bold text-xs gap-1.5 shadow-xs">
                 <Clock className="w-3.5 h-3.5" />
-                {quizInfo?.duration} Minutes Duration
+                {quizInfo?.timerMode === 'per-question'
+                  ? `${quizInfo?.perQuestionDuration || 60}s / Question (No Back)`
+                  : `${quizInfo?.duration} Minutes Duration`}
               </Badge>
               <Badge className="bg-purple-50 text-purple-700 border-purple-200 px-3 py-1 font-bold text-xs gap-1.5 shadow-xs">
                 <BookOpen className="w-3.5 h-3.5" />
@@ -921,11 +957,16 @@ export default function PublicQuizPage() {
           {/* Time Remaining Pill */}
           <div className={cn(
             "flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono font-bold text-sm shadow-xs",
-            timeLeft < 300
+            (timerMode === 'per-question' ? timeLeft <= 10 : timeLeft < 300)
               ? "bg-rose-50 border-rose-300 text-rose-700 animate-pulse"
               : "bg-indigo-50 border-indigo-200 text-indigo-700"
           )}>
             <Clock className="w-4 h-4 text-indigo-600" />
+            {timerMode === 'per-question' && (
+              <span className="text-[10px] uppercase tracking-wider font-black opacity-80">
+                Q{currentIdx + 1}
+              </span>
+            )}
             <span>{formatTime(timeLeft)}</span>
           </div>
         </div>
@@ -1019,19 +1060,32 @@ export default function PublicQuizPage() {
 
             {/* Navigation Bar */}
             <div className="flex items-center justify-between gap-3 pt-2">
-              <Button
-                variant="outline"
-                disabled={currentIdx === 0}
-                onClick={() => setCurrentIdx(prev => prev - 1)}
-                className="h-12 px-6 rounded-xl border-slate-300 text-slate-700 hover:bg-slate-100 font-bold text-xs gap-1.5"
-              >
-                <ChevronLeft className="w-4 h-4" /> Previous
-              </Button>
+              {timerMode !== 'per-question' ? (
+                <Button
+                  variant="outline"
+                  disabled={currentIdx === 0}
+                  onClick={() => setCurrentIdx(prev => prev - 1)}
+                  className="h-12 px-6 rounded-xl border-slate-300 text-slate-700 hover:bg-slate-100 font-bold text-xs gap-1.5"
+                >
+                  <ChevronLeft className="w-4 h-4" /> Previous
+                </Button>
+              ) : (
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>No going back • Per-question timer</span>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 {currentIdx < questions.length - 1 ? (
                   <Button
-                    onClick={() => setCurrentIdx(prev => prev + 1)}
+                    onClick={() => {
+                      const nextIdx = currentIdx + 1;
+                      setCurrentIdx(nextIdx);
+                      if (timerMode === 'per-question') {
+                        setTimeLeft((questions[nextIdx] as any)?.timeLimit || perQuestionDuration || 60);
+                      }
+                    }}
                     className="h-12 px-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 shadow-md"
                   >
                     <span>Next</span> <ChevronRight className="w-4 h-4" />
@@ -1055,19 +1109,25 @@ export default function PublicQuizPage() {
                 {questions.map((_, idx) => {
                   const isCurrent = idx === currentIdx;
                   const isAnswered = answers[idx] && answers[idx].trim() !== '';
+                  const isLockedByMode = timerMode === 'per-question';
 
                   return (
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setCurrentIdx(idx)}
+                      disabled={isLockedByMode}
+                      onClick={() => {
+                        if (!isLockedByMode) setCurrentIdx(idx);
+                      }}
                       className={cn(
-                        "w-9 h-9 rounded-xl font-bold text-xs transition-all flex items-center justify-center cursor-pointer",
+                        "w-9 h-9 rounded-xl font-bold text-xs transition-all flex items-center justify-center",
+                        isLockedByMode ? "cursor-default" : "cursor-pointer",
                         isCurrent
                           ? "ring-4 ring-indigo-200 bg-indigo-600 text-white font-black scale-105 shadow-sm"
                           : isAnswered
                             ? "bg-emerald-600 text-white font-bold shadow-xs"
-                            : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+                            : "bg-white border border-slate-300 text-slate-700",
+                        !isLockedByMode && !isCurrent && !isAnswered && "hover:bg-slate-100"
                       )}
                     >
                       {idx + 1}

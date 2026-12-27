@@ -82,6 +82,8 @@ export default function PublicQuizCreatorPage() {
   const [quizTitle, setQuizTitle] = useState('');
   const [quizDescription, setQuizDescription] = useState('Public proctored assessment for browser examination.');
   const [durationMinutes, setDurationMinutes] = useState('30');
+  const [timerMode, setTimerMode] = useState<'overall' | 'per-question'>('overall');
+  const [perQuestionDuration, setPerQuestionDuration] = useState('60');
   const [questions, setQuestions] = useState<QuestionItem[]>([
     {
       question: 'Sample Question 1',
@@ -225,6 +227,8 @@ export default function PublicQuizCreatorPage() {
     setQuizTitle(qz.title);
     setQuizDescription(qz.description || 'Public proctored assessment.');
     setDurationMinutes(String(qz.duration || 30));
+    setTimerMode(qz.timerMode === 'per-question' ? 'per-question' : 'overall');
+    setPerQuestionDuration(String(qz.perQuestionDuration || 60));
 
     if (qz.questions && Array.isArray(qz.questions)) {
       setQuestions(qz.questions.map((q: any) => ({
@@ -375,6 +379,8 @@ export default function PublicQuizCreatorPage() {
         title: quizTitle.trim(),
         description: quizDescription.trim(),
         duration: parseInt(durationMinutes) || 30,
+        timerMode,
+        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60),
         questions: normalizedQuestions,
         difficulty: 'medium',
         questionType: 'mcq',
@@ -389,7 +395,10 @@ export default function PublicQuizCreatorPage() {
         // Also update config endpoint
         await publicQuizAPI.updatePublicConfig(quizId, {
           isPublicLinkEnabled: true,
-          publicRegistrationConfig: publicConfig
+          publicRegistrationConfig: publicConfig,
+          duration: parseInt(durationMinutes) || 30,
+          timerMode,
+          perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
         });
       } else {
         const saveRes = await quizAPI.save(payload);
@@ -397,7 +406,10 @@ export default function PublicQuizCreatorPage() {
         if (quizId) {
           await publicQuizAPI.updatePublicConfig(quizId, {
             isPublicLinkEnabled: true,
-            publicRegistrationConfig: publicConfig
+            publicRegistrationConfig: publicConfig,
+            duration: parseInt(durationMinutes) || 30,
+            timerMode,
+            perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
           });
         }
       }
@@ -691,44 +703,111 @@ export default function PublicQuizCreatorPage() {
                 </div>
                 <div className="space-y-2">
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                    <span>Duration (Minutes)</span>
-                    {parseInt(durationMinutes) >= 60 && (
+                    <span>{timerMode === 'per-question' ? 'Seconds Per Question' : 'Duration (Minutes)'}</span>
+                    {timerMode === 'overall' && parseInt(durationMinutes) >= 60 && (
                       <span className="text-[10px] bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 px-2 py-0.5 rounded-full font-bold">
                         {Math.floor(parseInt(durationMinutes) / 60)}h {parseInt(durationMinutes) % 60 > 0 ? `${parseInt(durationMinutes) % 60}m` : ''}
                       </span>
                     )}
                   </Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(e.target.value)}
-                    className="h-12 font-bold text-sm rounded-xl"
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {[
-                      { label: '15m', value: '15' },
-                      { label: '30m', value: '30' },
-                      { label: '45m', value: '45' },
-                      { label: '1 hr', value: '60' },
-                      { label: '1.5 hr', value: '90' },
-                      { label: '2 hr', value: '120' }
-                    ].map((preset) => (
-                      <button
-                        key={preset.value}
-                        type="button"
-                        onClick={() => setDurationMinutes(preset.value)}
-                        className={cn(
-                          "px-2 py-1 rounded-lg text-[10px] font-bold uppercase transition-all border",
-                          durationMinutes === preset.value
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                            : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted"
-                        )}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-2 gap-1.5 bg-muted/40 p-1 rounded-xl border border-border/60">
+                    <button
+                      type="button"
+                      onClick={() => setTimerMode('overall')}
+                      className={cn(
+                        "py-1.5 px-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                        timerMode === 'overall'
+                          ? "bg-indigo-600 text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Overall Quiz
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTimerMode('per-question')}
+                      className={cn(
+                        "py-1.5 px-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                        timerMode === 'per-question'
+                          ? "bg-indigo-600 text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Per Question
+                    </button>
                   </div>
+                  {timerMode === 'overall' ? (
+                    <>
+                      <Input
+                        type="number"
+                        min="1"
+                        value={durationMinutes}
+                        onChange={(e) => setDurationMinutes(e.target.value)}
+                        className="h-11 font-bold text-sm rounded-xl"
+                      />
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {[
+                          { label: '15m', value: '15' },
+                          { label: '30m', value: '30' },
+                          { label: '45m', value: '45' },
+                          { label: '1 hr', value: '60' },
+                          { label: '1.5 hr', value: '90' },
+                          { label: '2 hr', value: '120' }
+                        ].map((preset) => (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => setDurationMinutes(preset.value)}
+                            className={cn(
+                              "px-2 py-1 rounded-lg text-[10px] font-bold uppercase transition-all border",
+                              durationMinutes === preset.value
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted"
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Input
+                        type="number"
+                        min="5"
+                        value={perQuestionDuration}
+                        onChange={(e) => setPerQuestionDuration(e.target.value)}
+                        className="h-11 font-bold text-sm rounded-xl"
+                      />
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {[
+                          { label: '30s', value: '30' },
+                          { label: '45s', value: '45' },
+                          { label: '60s', value: '60' },
+                          { label: '90s', value: '90' },
+                          { label: '2m', value: '120' },
+                          { label: '3m', value: '180' }
+                        ].map((preset) => (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => setPerQuestionDuration(preset.value)}
+                            className={cn(
+                              "px-2 py-1 rounded-lg text-[10px] font-bold uppercase transition-all border",
+                              perQuestionDuration === preset.value
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted"
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                        Auto-advances when time runs out • Back button disabled
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
             </CardContent>

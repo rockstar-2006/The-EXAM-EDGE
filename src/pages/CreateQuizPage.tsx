@@ -78,6 +78,8 @@ export default function CreateQuizPage() {
   const [questionType, setQuestionType] = useState<'mcq' | 'short-answer' | 'mixed'>('mcq');
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('medium');
   const [quizDuration, setQuizDuration] = useState('30');
+  const [timerMode, setTimerMode] = useState<'overall' | 'per-question'>('overall');
+  const [perQuestionDuration, setPerQuestionDuration] = useState('60');
   const [questions, setQuestions] = useState<Question[]>([]);
   const [generating, setGenerating] = useState(false);
   const [quizTitle, setQuizTitle] = useState('');
@@ -510,6 +512,8 @@ export default function CreateQuizPage() {
         questionCount: normalizedQuestions.length,
         totalMarks: normalizedQuestions.reduce((sum, q) => sum + (q.marks || 1), 0),
         duration: parseInt(quizDuration) || 30,
+        timerMode,
+        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60),
         difficulty,
         questionType,
         isScheduled,
@@ -765,7 +769,9 @@ export default function CreateQuizPage() {
     try {
       await publicQuizAPI.updatePublicConfig(targetId, {
         isPublicLinkEnabled: true,
-        publicRegistrationConfig
+        publicRegistrationConfig,
+        timerMode,
+        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
       });
       toast.success('Registration Form settings saved successfully!');
     } catch (err: any) {
@@ -1182,51 +1188,131 @@ export default function CreateQuizPage() {
                       </div>
                       <div className="space-y-3">
                         <Label className="text-[11px] font-black uppercase text-white tracking-widest flex items-center justify-between">
-                          <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Duration (Minutes)</span>
-                          {parseInt(quizDuration) >= 60 && (
+                          <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> {timerMode === 'per-question' ? 'Seconds Per Question' : 'Duration (Minutes)'}</span>
+                          {timerMode === 'overall' && parseInt(quizDuration) >= 60 && (
                             <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">
                               {Math.floor(parseInt(quizDuration) / 60)}h {parseInt(quizDuration) % 60 > 0 ? `${parseInt(quizDuration) % 60}m` : ''}
                             </span>
                           )}
                         </Label>
-                        <Input
-                          type="number"
-                          min="1"
-                          value={quizDuration}
-                          onChange={(e) => {
-                            setQuizDuration(e.target.value);
-                            setSavedQuizId(null);
-                          }}
-                          placeholder="30"
-                          className="bg-white text-slate-900 placeholder:text-slate-500 h-12 font-bold focus:bg-white border-2 border-white/90 shadow-md"
-                        />
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {[
-                            { label: '15m', value: '15' },
-                            { label: '30m', value: '30' },
-                            { label: '45m', value: '45' },
-                            { label: '1 hr', value: '60' },
-                            { label: '1.5 hr', value: '90' },
-                            { label: '2 hr', value: '120' }
-                          ].map((preset) => (
-                            <button
-                              key={preset.value}
-                              type="button"
-                              onClick={() => {
-                                setQuizDuration(preset.value);
+                        <div className="grid grid-cols-2 gap-1.5 bg-white/15 p-1 rounded-xl border border-white/25">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTimerMode('overall');
+                              setSavedQuizId(null);
+                            }}
+                            className={cn(
+                              "py-1.5 px-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                              timerMode === 'overall'
+                                ? "bg-white text-primary shadow-sm"
+                                : "text-white hover:bg-white/15"
+                            )}
+                          >
+                            Overall Quiz
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTimerMode('per-question');
+                              setSavedQuizId(null);
+                            }}
+                            className={cn(
+                              "py-1.5 px-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                              timerMode === 'per-question'
+                                ? "bg-white text-primary shadow-sm"
+                                : "text-white hover:bg-white/15"
+                            )}
+                          >
+                            Per Question
+                          </button>
+                        </div>
+                        {timerMode === 'overall' ? (
+                          <>
+                            <Input
+                              type="number"
+                              min="1"
+                              value={quizDuration}
+                              onChange={(e) => {
+                                setQuizDuration(e.target.value);
                                 setSavedQuizId(null);
                               }}
-                              className={cn(
-                                "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
-                                quizDuration === preset.value
-                                  ? "bg-white text-primary border-white shadow-sm"
-                                  : "bg-white/15 text-white border-white/30 hover:bg-white/25"
-                              )}
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
+                              placeholder="30"
+                              className="bg-white text-slate-900 placeholder:text-slate-500 h-11 font-bold focus:bg-white border-2 border-white/90 shadow-md"
+                            />
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {[
+                                { label: '15m', value: '15' },
+                                { label: '30m', value: '30' },
+                                { label: '45m', value: '45' },
+                                { label: '1 hr', value: '60' },
+                                { label: '1.5 hr', value: '90' },
+                                { label: '2 hr', value: '120' }
+                              ].map((preset) => (
+                                <button
+                                  key={preset.value}
+                                  type="button"
+                                  onClick={() => {
+                                    setQuizDuration(preset.value);
+                                    setSavedQuizId(null);
+                                  }}
+                                  className={cn(
+                                    "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
+                                    quizDuration === preset.value
+                                      ? "bg-white text-primary border-white shadow-sm"
+                                      : "bg-white/15 text-white border-white/30 hover:bg-white/25"
+                                  )}
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <Input
+                              type="number"
+                              min="5"
+                              value={perQuestionDuration}
+                              onChange={(e) => {
+                                setPerQuestionDuration(e.target.value);
+                                setSavedQuizId(null);
+                              }}
+                              placeholder="60"
+                              className="bg-white text-slate-900 placeholder:text-slate-500 h-11 font-bold focus:bg-white border-2 border-white/90 shadow-md"
+                            />
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {[
+                                { label: '30s', value: '30' },
+                                { label: '45s', value: '45' },
+                                { label: '60s', value: '60' },
+                                { label: '90s', value: '90' },
+                                { label: '2m', value: '120' },
+                                { label: '3m', value: '180' }
+                              ].map((preset) => (
+                                <button
+                                  key={preset.value}
+                                  type="button"
+                                  onClick={() => {
+                                    setPerQuestionDuration(preset.value);
+                                    setSavedQuizId(null);
+                                  }}
+                                  className={cn(
+                                    "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
+                                    perQuestionDuration === preset.value
+                                      ? "bg-white text-primary border-white shadow-sm"
+                                      : "bg-white/15 text-white border-white/30 hover:bg-white/25"
+                                  )}
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="text-[10px] font-bold text-white/85">
+                              Auto-advances on timeout • No back button
+                            </p>
+                          </>
+                        )}
                       </div>
                     </div>
 

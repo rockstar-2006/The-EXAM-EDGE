@@ -49,6 +49,7 @@ interface Question {
   options?: string[];
   marks: number;
   imageUrl?: string;
+  timeLimit?: number;
 }
 
 interface Quiz {
@@ -56,6 +57,8 @@ interface Quiz {
   title: string;
   description?: string;
   duration: number;
+  timerMode?: 'overall' | 'per-question';
+  perQuestionDuration?: number;
   totalMarks: number;
   questionCount: number;
   questions: Question[];
@@ -829,8 +832,11 @@ export default function StudentSecureQuiz() {
         const attempt = res.data.attempt;
         setAttemptId(attempt.id || attempt._id);
         setQuizStarted(true);
-        const calculatedTime = attempt.timeRemaining || (quiz?.duration || 30) * 60;
+        const calculatedTime = quiz?.timerMode === 'per-question'
+          ? (quiz?.questions?.[0]?.timeLimit || quiz?.perQuestionDuration || 60)
+          : (attempt.timeRemaining || (quiz?.duration || 30) * 60);
         console.log('⏱️ Quiz Started - Timer Debug:', {
+          timerMode: quiz?.timerMode,
           attemptTimeRemaining: attempt.timeRemaining,
           quizDuration: quiz?.duration,
           calculatedTime
@@ -930,6 +936,18 @@ export default function StudentSecureQuiz() {
     const t = setInterval(() => {
       setTimeLeft(p => {
         if (p <= 1) {
+          if (quiz?.timerMode === 'per-question' && quiz?.questions) {
+            if (currentQuestion < quiz.questions.length - 1) {
+              const nextIdx = currentQuestion + 1;
+              toast.info(`Time up for Question ${currentQuestion + 1}! Moving to next question...`);
+              setCurrentQuestion(nextIdx);
+              document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
+              return quiz.questions[nextIdx]?.timeLimit || quiz.perQuestionDuration || 60;
+            } else {
+              handleSubmitQuizRef.current(true, 'Time Out');
+              return 0;
+            }
+          }
           handleSubmitQuizRef.current(true, 'Time Out');
           return 0;
         }
@@ -937,7 +955,7 @@ export default function StudentSecureQuiz() {
       });
     }, 1000);
     return () => clearInterval(t);
-  }, [quizStarted, quizSubmitted, isBlocked]);
+  }, [quizStarted, quizSubmitted, isBlocked, quiz, currentQuestion]);
 
   // 1. Loading
   if (loading) return (
@@ -1484,17 +1502,24 @@ export default function StudentSecureQuiz() {
         className="shrink-0 bg-white border-t border-slate-100 px-4 sm:px-8 py-3 sm:py-4 flex items-center justify-between gap-3 sm:gap-4 z-30 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px) + 8px, 12px)' }}
       >
-        <Button
-          variant="secondary"
-          disabled={currentQuestion === 0}
-          onClick={() => {
-            setCurrentQuestion(p => p - 1);
-            document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className="h-12 sm:h-14 md:h-16 px-4 sm:px-6 md:px-10 rounded-2xl sm:rounded-3xl font-black text-slate-500 hover:text-indigo-600 bg-slate-50 border border-slate-100 transition-all active:scale-95 flex items-center gap-2"
-        >
-          <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" /> <span className="hidden sm:inline uppercase tracking-widest text-[10px]">Back</span>
-        </Button>
+        {quiz?.timerMode !== 'per-question' ? (
+          <Button
+            variant="secondary"
+            disabled={currentQuestion === 0}
+            onClick={() => {
+              setCurrentQuestion(p => p - 1);
+              document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="h-12 sm:h-14 md:h-16 px-4 sm:px-6 md:px-10 rounded-2xl sm:rounded-3xl font-black text-slate-500 hover:text-indigo-600 bg-slate-50 border border-slate-100 transition-all active:scale-95 flex items-center gap-2"
+          >
+            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" /> <span className="hidden sm:inline uppercase tracking-widest text-[10px]">Back</span>
+          </Button>
+        ) : (
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 px-2">
+            <Lock className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">No Going Back</span>
+          </div>
+        )}
 
         <div className="flex-1 flex flex-col items-center justify-center">
           <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em] sm:tracking-[0.3em] mb-0.5 sm:mb-1 hidden xs:block">Question</p>
@@ -1506,7 +1531,11 @@ export default function StudentSecureQuiz() {
         {currentQuestion < (quiz?.questions?.length || 1) - 1 ? (
           <Button
             onClick={() => {
-              setCurrentQuestion(p => p + 1);
+              const nextIdx = currentQuestion + 1;
+              setCurrentQuestion(nextIdx);
+              if (quiz?.timerMode === 'per-question') {
+                setTimeLeft(quiz.questions?.[nextIdx]?.timeLimit || quiz.perQuestionDuration || 60);
+              }
               document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="h-12 sm:h-14 md:h-16 px-6 sm:px-10 md:px-14 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl sm:rounded-3xl font-black shadow-xl shadow-indigo-200 transition-all active:scale-95 flex items-center gap-2 uppercase tracking-widest text-[10px] sm:text-[11px]"

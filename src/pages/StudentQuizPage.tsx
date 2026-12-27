@@ -24,6 +24,7 @@ interface Question {
   question: string;
   options?: string[];
   imageUrl?: string;
+  timeLimit?: number;
 }
 
 interface Quiz {
@@ -31,6 +32,8 @@ interface Quiz {
   title: string;
   description?: string;
   duration?: number;
+  timerMode?: 'overall' | 'per-question';
+  perQuestionDuration?: number;
   numQuestions?: number;
   questions?: Question[];
 }
@@ -374,6 +377,17 @@ export default function StudentQuizPage() {
       const timer = setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
+            if (quiz?.timerMode === 'per-question' && quiz?.questions) {
+              if (currentQuestion < quiz.questions.length - 1) {
+                const nextIdx = currentQuestion + 1;
+                toast.info(`Time up for Question ${currentQuestion + 1}! Moving to next question...`);
+                setCurrentQuestion(nextIdx);
+                return quiz.questions[nextIdx]?.timeLimit || quiz.perQuestionDuration || 60;
+              } else {
+                handleSubmitQuiz();
+                return 0;
+              }
+            }
             handleSubmitQuiz();
             return 0;
           }
@@ -383,7 +397,7 @@ export default function StudentQuizPage() {
 
       return () => clearInterval(timer);
     }
-  }, [quizStarted, timeLeft]);
+  }, [quizStarted, timeLeft, quiz, currentQuestion]);
 
   // Real-time answers auto-save
   useEffect(() => {
@@ -449,7 +463,9 @@ export default function StudentQuizPage() {
         }
 
         // Restore remaining time
-        if (data.timeRemaining !== null && data.timeRemaining !== undefined) {
+        if (data.quiz?.timerMode === 'per-question') {
+          setTimeLeft(data.quiz.questions?.[0]?.timeLimit || data.quiz.perQuestionDuration || 60);
+        } else if (data.timeRemaining !== null && data.timeRemaining !== undefined) {
           setTimeLeft(data.timeRemaining);
         } else {
           setTimeLeft((data.quiz.duration || 30) * 60);
@@ -491,7 +507,11 @@ export default function StudentQuizPage() {
       setAttemptId(response.data.attemptId);
       setQuiz(response.data.quiz);
       setAnswers(new Array(response.data.quiz.questions.length).fill(''));
-      setTimeLeft((response.data.quiz.duration || 30) * 60);
+      if (response.data.quiz?.timerMode === 'per-question') {
+        setTimeLeft(response.data.quiz.questions?.[0]?.timeLimit || response.data.quiz.perQuestionDuration || 60);
+      } else {
+        setTimeLeft((response.data.quiz.duration || 30) * 60);
+      }
       setQuizStarted(true);
       setShowInfoForm(false);
 
@@ -1109,17 +1129,25 @@ export default function StudentQuizPage() {
           {/* Core Navigation Controls */}
           <div className="flex items-center justify-between gap-3 sm:gap-6 mt-8 sm:mt-12">
             <div className="flex gap-2 sm:gap-4">
+                {quiz.timerMode !== 'per-question' && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setCurrentQuestion(Math.max(0, currentQuestion - 1))}
+                    disabled={currentQuestion === 0}
+                    className="h-12 sm:h-14 px-4 sm:px-8 font-bold uppercase tracking-widest text-[10px] rounded-xl sm:rounded-2xl hover:bg-indigo-50 hover:text-indigo-600 transition-all active:scale-95 text-slate-400"
+                  >
+                    PREV
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
-                  onClick={() => setCurrentQuestion(Math.max(0, currentQuestion - 1))}
-                  disabled={currentQuestion === 0}
-                  className="h-12 sm:h-14 px-4 sm:px-8 font-bold uppercase tracking-widest text-[10px] rounded-xl sm:rounded-2xl hover:bg-indigo-50 hover:text-indigo-600 transition-all active:scale-95 text-slate-400"
-                >
-                  PREV
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => setCurrentQuestion(Math.min(quiz.questions.length - 1, currentQuestion + 1))}
+                  onClick={() => {
+                    const nextIdx = Math.min(quiz.questions!.length - 1, currentQuestion + 1);
+                    setCurrentQuestion(nextIdx);
+                    if (quiz.timerMode === 'per-question') {
+                      setTimeLeft(quiz.questions![nextIdx]?.timeLimit || quiz.perQuestionDuration || 60);
+                    }
+                  }}
                   disabled={currentQuestion === quiz.questions.length - 1}
                   className="h-12 sm:h-14 px-4 sm:px-8 font-bold uppercase tracking-widest text-[10px] rounded-xl sm:rounded-2xl hover:bg-indigo-50 hover:text-indigo-600 transition-all active:scale-95 text-slate-400"
                 >
