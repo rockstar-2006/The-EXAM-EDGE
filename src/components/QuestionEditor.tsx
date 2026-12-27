@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Edit2, Bookmark, BookmarkCheck, Trash2, Save, X, Check, Target, Layers, Activity, Code, Image as ImageIcon, Upload, Link as LinkIcon, Scissors } from 'lucide-react';
+import { Edit2, Bookmark, BookmarkCheck, Trash2, Save, X, Check, Target, Layers, Activity, Code, Image as ImageIcon, Upload, Link as LinkIcon, Scissors, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,6 +16,9 @@ interface QuestionEditorProps {
   question: Question;
   index: number;
   uploadedPdfFile?: File | null;
+  timerMode?: 'overall' | 'per-question';
+  defaultTimeLimit?: number;
+  onEnablePerQuestionTimer?: () => void;
   onUpdate: (question: Question) => void;
   onDelete: (id: string) => void;
   onToggleBookmark: (id: string) => void;
@@ -98,10 +101,20 @@ const formatCodeSnippet = (code: string) => {
   return clean;
 };
 
+const normalizeTimeLimit = (val: unknown): number | undefined => {
+  if (val === undefined || val === null || String(val).trim() === '') return undefined;
+  const parsed = Math.round(Number(val));
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+  return Math.max(5, parsed);
+};
+
 export function QuestionEditor({
   question,
   index,
   uploadedPdfFile,
+  timerMode = 'overall',
+  defaultTimeLimit = 60,
+  onEnablePerQuestionTimer,
   onUpdate,
   onDelete,
   onToggleBookmark,
@@ -110,11 +123,42 @@ export function QuestionEditor({
   const [isEditing, setIsEditing] = useState(false);
   const [isSnipModalOpen, setIsSnipModalOpen] = useState(false);
   const [editedQuestion, setEditedQuestion] = useState(question);
+  const [timerDraft, setTimerDraft] = useState(question.timeLimit ? String(question.timeLimit) : '');
+  const [isEditingTimer, setIsEditingTimer] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setEditedQuestion(question);
+    setTimerDraft(question.timeLimit ? String(question.timeLimit) : '');
   }, [question]);
+
+  const commitInlineTimer = (rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      if (question.timeLimit !== undefined) {
+        onUpdate({ ...question, timeLimit: undefined });
+      }
+      setTimerDraft('');
+      setIsEditingTimer(false);
+      return;
+    }
+
+    const normalized = normalizeTimeLimit(trimmed);
+    if (normalized === undefined) {
+      setTimerDraft(question.timeLimit ? String(question.timeLimit) : '');
+      setIsEditingTimer(false);
+      return;
+    }
+
+    if (timerMode !== 'per-question') {
+      onEnablePerQuestionTimer?.();
+    }
+    if (question.timeLimit !== normalized) {
+      onUpdate({ ...question, timeLimit: normalized });
+    }
+    setTimerDraft(String(normalized));
+    setIsEditingTimer(false);
+  };
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -133,7 +177,15 @@ export function QuestionEditor({
   };
 
   const handleSave = () => {
-    onUpdate(editedQuestion);
+    const normalizedTimeLimit = normalizeTimeLimit(editedQuestion.timeLimit);
+    const updated: Question = {
+      ...editedQuestion,
+      timeLimit: normalizedTimeLimit,
+    };
+    if (normalizedTimeLimit !== undefined && timerMode !== 'per-question') {
+      onEnablePerQuestionTimer?.();
+    }
+    onUpdate(updated);
     setIsEditing(false);
   };
 
@@ -175,8 +227,8 @@ export function QuestionEditor({
 
         <div className="flex-1 space-y-6">
           {/* Header Area */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
                 QUESTION {index + 1}
               </span>
@@ -185,6 +237,76 @@ export function QuestionEditor({
                   {question.type === 'mcq' ? 'Multiple Choice' : 'Short Answer'}
                 </Badge>
               </div>
+              {!isEditing && (
+                timerMode === 'per-question' || isEditingTimer || question.timeLimit ? (
+                  <div
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg border px-2 py-0.5 transition-all",
+                      question.timeLimit
+                        ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+                        : "border-slate-200 bg-slate-50 text-slate-600"
+                    )}
+                    title={`Custom timer for Question ${index + 1} (seconds). Leave blank to use default ${defaultTimeLimit}s.`}
+                  >
+                    <Clock className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                    <input
+                      type="number"
+                      min={5}
+                      step={5}
+                      value={timerDraft}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '' || Number(val) >= 0) {
+                          setTimerDraft(val);
+                        }
+                      }}
+                      onBlur={(e) => commitInlineTimer(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        } else if (e.key === 'Escape') {
+                          setTimerDraft(question.timeLimit ? String(question.timeLimit) : '');
+                          setIsEditingTimer(false);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder={String(defaultTimeLimit)}
+                      aria-label={`Time limit in seconds for question ${index + 1}`}
+                      className="w-12 bg-transparent text-xs font-black text-center focus:outline-none [appearance:textfield]"
+                    />
+                    <span className="text-[10px] font-black uppercase tracking-wider opacity-75">s</span>
+                    {question.timeLimit ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerDraft('');
+                          onUpdate({ ...question, timeLimit: undefined });
+                        }}
+                        className="ml-0.5 text-indigo-500 hover:text-rose-600 transition-colors"
+                        title={`Reset to default (${defaultTimeLimit}s)`}
+                        aria-label={`Reset timer for question ${index + 1}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      onEnablePerQuestionTimer?.();
+                      setIsEditingTimer(true);
+                    }}
+                    className="h-6 px-2 rounded-lg border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 text-slate-600 text-[10px] font-bold gap-1"
+                    title="Set a separate timer for this question"
+                  >
+                    <Clock className="h-3 w-3" />
+                    <span>Set Timer</span>
+                  </Button>
+                )
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -249,7 +371,7 @@ export function QuestionEditor({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="space-y-1.5">
                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-700 ml-1">Correct Answer</Label>
                     <Input
@@ -263,10 +385,37 @@ export function QuestionEditor({
                     <Label className="text-[10px] font-black uppercase tracking-widest text-slate-700 ml-1">Marks / Points</Label>
                     <Input
                       type="number"
+                      min={0}
                       value={editedQuestion.marks}
                       onChange={(e) => setEditedQuestion({ ...editedQuestion, marks: Number(e.target.value) })}
                       className="h-10 bg-slate-50 border-2 border-slate-300 hover:border-slate-400 focus:bg-white font-black text-xs text-slate-900"
                     />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px] font-black uppercase tracking-widest text-indigo-700 ml-1 flex items-center gap-1">
+                      <Clock className="w-3 h-3" /> Timer (Seconds)
+                    </Label>
+                    <Input
+                      type="number"
+                      min={5}
+                      step={5}
+                      value={editedQuestion.timeLimit ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setEditedQuestion({ ...editedQuestion, timeLimit: undefined });
+                        } else if (Number(raw) >= 0) {
+                          setEditedQuestion({ ...editedQuestion, timeLimit: Number(raw) });
+                        }
+                      }}
+                      placeholder={`Default (${defaultTimeLimit}s)`}
+                      className="h-10 bg-indigo-50/40 border-2 border-indigo-200 hover:border-indigo-300 focus:bg-white font-black text-xs text-slate-900"
+                    />
+                    <p className="text-[10px] text-muted-foreground font-medium ml-1">
+                      {timerMode === 'per-question'
+                        ? 'Min 5s • Blank uses default'
+                        : 'Setting this enables Per-Question mode'}
+                    </p>
                   </div>
                 </div>
 

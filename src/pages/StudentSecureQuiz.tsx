@@ -379,30 +379,38 @@ export default function StudentSecureQuiz() {
         const qD = res.data.quiz;
         if (!qD) throw new Error('Quiz not found');
 
+        const mappedQuestions: Question[] = (qD.questions || []).map((q: any) => ({
+          _id: q.id || q._id,
+          question: q.question || '',
+          type: q.type || 'mcq',
+          options: q.options || [],
+          marks: q.marks || 1,
+          difficulty: q.difficulty,
+          imageUrl: q.imageUrl || '',
+          timeLimit: q.timeLimit && Number(q.timeLimit) > 0 ? Math.max(5, Number(q.timeLimit)) : undefined
+        }));
+
         setQuiz({
           ...qD,
           _id: qD.id || qD._id,
-          questions: (qD.questions || []).map((q: any) => ({
-            _id: q.id || q._id,
-            question: q.question || '',
-            type: q.type || 'mcq',
-            options: q.options || [],
-            marks: q.marks || 1,
-            difficulty: q.difficulty,
-            imageUrl: q.imageUrl || ''
-          }))
+          questions: mappedQuestions
         });
         console.log('📚 Questions Loaded:', { 
-          count: (qD.questions || []).length, 
-          firstQ: (qD.questions || [])[0]?.question?.substring(0, 50) 
+          count: mappedQuestions.length, 
+          firstQ: mappedQuestions[0]?.question?.substring(0, 50) 
         });
 
         // Load Persistent State
         const savedState = storage.getItem(`quiz_state_${quizId}`);
+        let resumeIdx = 0;
         if (savedState) {
           const parsed = JSON.parse(savedState);
           setAnswers(parsed.answers || {});
-          setCurrentQuestion(parsed.currentQuestion || 0);
+          const savedIdx = Number(parsed.currentQuestion || 0);
+          if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < mappedQuestions.length) {
+            resumeIdx = savedIdx;
+          }
+          setCurrentQuestion(resumeIdx);
         }
 
         if (res.data.existingAttempt) {
@@ -438,10 +446,13 @@ export default function StudentSecureQuiz() {
           } else if (existingAttempt.status === 'submitted') {
             setQuizSubmitted(true);
           } else if (existingAttempt.status === 'started') {
-            const resumeTime = existingAttempt.timeRemaining !== null && existingAttempt.timeRemaining !== undefined 
-              ? existingAttempt.timeRemaining 
-              : ((quiz?.duration || 30) * 60);
+            const resumeTime = qD.timerMode === 'per-question'
+              ? (mappedQuestions[resumeIdx]?.timeLimit || qD.perQuestionDuration || 60)
+              : (existingAttempt.timeRemaining !== null && existingAttempt.timeRemaining !== undefined 
+                  ? existingAttempt.timeRemaining 
+                  : ((qD.duration || 30) * 60));
             console.log('⏱️ Quiz Resumed - Timer:', { 
+              timerMode: qD.timerMode,
               received: existingAttempt.timeRemaining,
               final: resumeTime,
               display: formatTime(resumeTime)
@@ -1348,9 +1359,15 @@ export default function StudentSecureQuiz() {
           <div className="flex flex-col items-end shrink-0">
             <div className={cn(
               "px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl font-black text-xs tabular-nums flex items-center gap-1.5 sm:gap-2 border shadow-sm transition-all",
-              timeLeft < 120 ? "bg-red-50 text-red-600 animate-pulse border-red-100" : "bg-indigo-50 text-indigo-600 border-indigo-100"
+              (quiz?.timerMode === 'per-question' ? timeLeft <= 10 : timeLeft < 120)
+                ? "bg-red-50 text-red-600 animate-pulse border-red-100"
+                : "bg-indigo-50 text-indigo-600 border-indigo-100"
             )}>
-              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {formatTime(timeLeft)}
+              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              {quiz?.timerMode === 'per-question' && (
+                <span className="text-[10px] uppercase tracking-wider opacity-80">Q{currentQuestion + 1}</span>
+              )}
+              <span>{formatTime(timeLeft)}</span>
             </div>
           </div>
         </div>

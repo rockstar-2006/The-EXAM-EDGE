@@ -190,19 +190,22 @@ export default function PublicLinkStudioPage() {
         allowInstantResults
       };
 
+      const safeDuration = Math.max(1, parseInt(durationMinutes) || 30);
+      const safePerQuestionDuration = Math.max(5, parseInt(perQuestionDuration) || 60);
+
       await publicQuizAPI.updatePublicConfig(quizId!, {
         isPublicLinkEnabled,
         publicRegistrationConfig: configPayload,
-        duration: parseInt(durationMinutes) || 30,
+        duration: safeDuration,
         timerMode,
-        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
+        perQuestionDuration: safePerQuestionDuration
       });
 
       setQuiz((prev: any) => prev ? {
         ...prev,
-        duration: parseInt(durationMinutes) || 30,
+        duration: safeDuration,
         timerMode,
-        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
+        perQuestionDuration: safePerQuestionDuration
       } : prev);
       toast.success('Student Entry Form, Timer & Public Link settings saved successfully!');
     } catch (err: any) {

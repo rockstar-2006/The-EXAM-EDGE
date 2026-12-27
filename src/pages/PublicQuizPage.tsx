@@ -757,7 +757,9 @@ export default function PublicQuizPage() {
               <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 px-3 py-1 font-bold text-xs gap-1.5 shadow-xs">
                 <Clock className="w-3.5 h-3.5" />
                 {quizInfo?.timerMode === 'per-question'
-                  ? `${quizInfo?.perQuestionDuration || 60}s / Question (No Back)`
+                  ? quizInfo?.hasCustomQuestionTimers
+                    ? `Per-Question Timers • ${Math.floor((quizInfo?.totalQuestionTimerSeconds || 0) / 60)}m ${(quizInfo?.totalQuestionTimerSeconds || 0) % 60}s Total (No Back)`
+                    : `${quizInfo?.perQuestionDuration || 60}s / Question (No Back)`
                   : `${quizInfo?.duration} Minutes Duration`}
               </Badge>
               <Badge className="bg-purple-50 text-purple-700 border-purple-200 px-3 py-1 font-bold text-xs gap-1.5 shadow-xs">

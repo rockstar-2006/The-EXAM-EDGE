@@ -1007,10 +1007,12 @@ export default function StudentQuizPage() {
 
               <div className="flex items-center gap-3 sm:gap-8 bg-slate-50 px-3 sm:px-4 py-2 sm:py-4 rounded-2xl sm:rounded-[2rem] border border-slate-100 shrink-0">
                 <div className="flex items-center gap-2 sm:gap-3">
-                  <Clock className={cn("h-4 w-4 sm:h-5 sm:w-5", timeLeft < 60 ? "text-red-600 animate-pulse font-black" : timeLeft < 300 ? "text-amber-500 font-bold animate-pulse" : "text-indigo-600")} />
+                  <Clock className={cn("h-4 w-4 sm:h-5 sm:w-5", (quiz.timerMode === 'per-question' ? timeLeft <= 10 : timeLeft < 60) ? "text-red-600 animate-pulse font-black" : (quiz.timerMode === 'per-question' ? timeLeft <= 20 : timeLeft < 300) ? "text-amber-500 font-bold animate-pulse" : "text-indigo-600")} />
                   <div className="flex flex-col">
-                    <span className="hidden sm:block text-[8px] font-black uppercase tracking-widest text-slate-400">Time Left</span>
-                    <span className={cn("text-base sm:text-xl font-black tabular-nums tracking-tight", timeLeft < 60 ? "text-red-600 animate-pulse font-black" : timeLeft < 300 ? "text-amber-500 font-bold" : "text-slate-900")}>
+                    <span className="hidden sm:block text-[8px] font-black uppercase tracking-widest text-slate-400">
+                      {quiz.timerMode === 'per-question' ? `Q${currentQuestion + 1} Time` : 'Time Left'}
+                    </span>
+                    <span className={cn("text-base sm:text-xl font-black tabular-nums tracking-tight", (quiz.timerMode === 'per-question' ? timeLeft <= 10 : timeLeft < 60) ? "text-red-600 animate-pulse font-black" : (quiz.timerMode === 'per-question' ? timeLeft <= 20 : timeLeft < 300) ? "text-amber-500 font-bold" : "text-slate-900")}>
                       {formatTime(timeLeft)}
                     </span>
                   </div>

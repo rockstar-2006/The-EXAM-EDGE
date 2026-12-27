@@ -21,7 +21,7 @@ export interface Question {
   marks?: number;
   difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
   imageUrl?: string;
-  timeLimit?: number;
+  timeLimit?: number | null;
   isBookmarked?: boolean;
   isSelected?: boolean;
 }

@@ -67,6 +67,7 @@ interface NormalizedQuestion {
   type: 'mcq' | 'short-answer' | 'mixed';
   difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
   imageUrl?: string;
+  timeLimit?: number | null;
 }
 
 export default function CreateQuizPage() {
@@ -158,7 +159,9 @@ export default function CreateQuizPage() {
       setNumQuestions(String(data.numQuestions || data.questions?.length || 5));
       setDifficulty(data.difficulty || 'medium');
       setQuestionType(data.questionType || 'mcq');
-      setQuizDuration(String(data.duration || 30));
+      setQuizDuration(String(Math.max(1, parseInt(data.duration) || 30)));
+      setTimerMode(data.timerMode === 'per-question' ? 'per-question' : 'overall');
+      setPerQuestionDuration(String(Math.max(5, parseInt(data.perQuestionDuration) || 60)));
 
       if (data.isScheduled) {
         setIsScheduled(true);
@@ -491,6 +494,15 @@ export default function CreateQuizPage() {
             optimizedImageUrl = await optimizeBase64Image(optimizedImageUrl);
           }
 
+          const parsedTimeLimit =
+            q.timeLimit !== undefined && q.timeLimit !== null && String(q.timeLimit).trim() !== ''
+              ? Math.round(Number(q.timeLimit))
+              : null;
+          const validTimeLimit =
+            parsedTimeLimit !== null && Number.isFinite(parsedTimeLimit) && parsedTimeLimit > 0
+              ? Math.max(5, parsedTimeLimit)
+              : null;
+
           return {
             id: q.id || `q_${index}`,
             question: questionText,
@@ -500,10 +512,22 @@ export default function CreateQuizPage() {
             marks: 1,
             type: qType,
             difficulty: (q as any).difficulty || 'medium',
-            imageUrl: optimizedImageUrl
+            imageUrl: optimizedImageUrl,
+            timeLimit: validTimeLimit
           };
         })
       );
+
+      const safeDuration = Math.max(1, parseInt(quizDuration) || 30);
+      const safePerQuestionDuration = Math.max(5, parseInt(perQuestionDuration) || 60);
+      const totalPerQuestionSeconds = normalizedQuestions.reduce(
+        (sum, q) => sum + (q.timeLimit && q.timeLimit > 0 ? q.timeLimit : safePerQuestionDuration),
+        0
+      );
+      const effectiveDuration =
+        timerMode === 'per-question'
+          ? Math.max(1, Math.ceil(totalPerQuestionSeconds / 60))
+          : safeDuration;
 
       const quizData = {
         title: quizTitle.trim(),
@@ -511,9 +535,9 @@ export default function CreateQuizPage() {
         questions: normalizedQuestions,
         questionCount: normalizedQuestions.length,
         totalMarks: normalizedQuestions.reduce((sum, q) => sum + (q.marks || 1), 0),
-        duration: parseInt(quizDuration) || 30,
+        duration: effectiveDuration,
         timerMode,
-        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60),
+        perQuestionDuration: safePerQuestionDuration,
         difficulty,
         questionType,
         isScheduled,
@@ -974,13 +998,19 @@ export default function CreateQuizPage() {
                 <CardDescription>Configure questions count, difficulty, and duration.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-8">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                   <div className="space-y-3">
                     <Label className="text-[11px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-300">Questions Count</Label>
                     <Input
                       type="number"
+                      min="1"
+                      max="50"
                       value={numQuestions}
-                      onChange={(e) => setNumQuestions(e.target.value)}
+                      onChange={(e) => {
+                        if (e.target.value === '' || Number(e.target.value) >= 0) {
+                          setNumQuestions(e.target.value);
+                        }
+                      }}
                       className="bg-slate-50 border-2 border-slate-300 hover:border-slate-400 text-slate-900 dark:text-slate-100 h-11 font-black focus:bg-white focus:border-secondary focus:ring-4 focus:ring-secondary/20 transition-all shadow-sm"
                     />
                   </div>
@@ -1010,15 +1040,156 @@ export default function CreateQuizPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-3">
-                    <Label className="text-[11px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-300">Duration (Minutes)</Label>
-                    <Input
-                      type="number"
-                      value={quizDuration}
-                      onChange={(e) => setQuizDuration(e.target.value)}
-                      className="bg-slate-50 border-2 border-slate-300 hover:border-slate-400 text-slate-900 dark:text-slate-100 h-11 font-black focus:bg-white focus:border-secondary focus:ring-4 focus:ring-secondary/20 transition-all shadow-sm"
-                    />
+                </div>
+
+                {/* Timer Mode Control */}
+                <div className="p-4 bg-indigo-50/50 dark:bg-indigo-950/20 border-2 border-indigo-200/80 dark:border-indigo-900 rounded-2xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">Quiz Timer Mode</p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                          {timerMode === 'per-question'
+                            ? 'Set a default timer below, or customize each question individually in Questions Preview.'
+                            : 'Single countdown shared across the whole quiz.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-indigo-200 dark:border-indigo-800 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerMode('overall');
+                          setSavedQuizId(null);
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                          timerMode === 'overall'
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-slate-800"
+                        )}
+                      >
+                        Overall Quiz
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerMode('per-question');
+                          setSavedQuizId(null);
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                          timerMode === 'per-question'
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-slate-800"
+                        )}
+                      >
+                        Per Question
+                      </button>
+                    </div>
                   </div>
+
+                  {timerMode === 'overall' ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <Label className="text-[11px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          Duration (Minutes)
+                        </Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          value={quizDuration}
+                          onChange={(e) => {
+                            if (e.target.value === '' || Number(e.target.value) >= 0) {
+                              setQuizDuration(e.target.value);
+                              setSavedQuizId(null);
+                            }
+                          }}
+                          placeholder="30"
+                          className="w-24 bg-white border-2 border-indigo-200 text-slate-900 dark:text-slate-100 dark:bg-slate-900 h-10 font-black"
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: '15m', value: '15' },
+                          { label: '30m', value: '30' },
+                          { label: '45m', value: '45' },
+                          { label: '1 hr', value: '60' },
+                          { label: '1.5 hr', value: '90' },
+                          { label: '2 hr', value: '120' }
+                        ].map((preset) => (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => {
+                              setQuizDuration(preset.value);
+                              setSavedQuizId(null);
+                            }}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
+                              quizDuration === preset.value
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100/60"
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <Label className="text-[11px] font-black uppercase tracking-widest text-indigo-800 dark:text-indigo-200 whitespace-nowrap">
+                          Default (Seconds)
+                        </Label>
+                        <Input
+                          type="number"
+                          min="5"
+                          step="5"
+                          value={perQuestionDuration}
+                          onChange={(e) => {
+                            if (e.target.value === '' || Number(e.target.value) >= 0) {
+                              setPerQuestionDuration(e.target.value);
+                              setSavedQuizId(null);
+                            }
+                          }}
+                          placeholder="60"
+                          className="w-24 bg-white border-2 border-indigo-200 text-slate-900 dark:text-slate-100 dark:bg-slate-900 h-10 font-black"
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: '30s', value: '30' },
+                          { label: '45s', value: '45' },
+                          { label: '60s', value: '60' },
+                          { label: '90s', value: '90' },
+                          { label: '2m', value: '120' },
+                          { label: '3m', value: '180' }
+                        ].map((preset) => (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => {
+                              setPerQuestionDuration(preset.value);
+                              setSavedQuizId(null);
+                            }}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border",
+                              perQuestionDuration === preset.value
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100/60"
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-900/60 border-2 border-slate-200 dark:border-slate-700 rounded-2xl">
@@ -1116,9 +1287,27 @@ export default function CreateQuizPage() {
               <CardHeader className="flex flex-row items-center justify-between border-b bg-muted/20 pb-4 px-8">
                 <div className="space-y-1">
                   <CardTitle className="text-2xl font-black italic tracking-tighter uppercase">Questions Preview</CardTitle>
-                  <CardDescription className="font-bold flex items-center gap-2">
+                  <CardDescription className="font-bold flex flex-wrap items-center gap-2">
                     <Target className="w-4 h-4 text-primary" />
-                    {questions.filter(q => q.isSelected).length} questions selected for this quiz
+                    <span>{questions.filter(q => q.isSelected).length} questions selected for this quiz</span>
+                    {timerMode === 'per-question' && (() => {
+                      const defaultSec = Math.max(5, parseInt(perQuestionDuration) || 60);
+                      const totalSec = questions
+                        .filter(q => q.isSelected)
+                        .reduce((sum, q) => sum + (q.timeLimit && q.timeLimit > 0 ? Math.max(5, q.timeLimit) : defaultSec), 0);
+                      const mins = Math.floor(totalSec / 60);
+                      const secs = totalSec % 60;
+                      const customCount = questions.filter(q => q.isSelected && q.timeLimit && q.timeLimit > 0).length;
+                      return (
+                        <Badge variant="outline" className="border-indigo-300 bg-indigo-50 text-indigo-700 text-[10px] font-black gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            Total: {mins > 0 ? `${mins}m ` : ''}{secs}s
+                            {customCount > 0 ? ` (${customCount} custom)` : ` (${defaultSec}s each)`}
+                          </span>
+                        </Badge>
+                      );
+                    })()}
                   </CardDescription>
                 </div>
                 <div className="flex gap-2">
@@ -1147,6 +1336,12 @@ export default function CreateQuizPage() {
                         question={q}
                         index={idx}
                         uploadedPdfFile={latestPdfFile}
+                        timerMode={timerMode}
+                        defaultTimeLimit={Math.max(5, parseInt(perQuestionDuration) || 60)}
+                        onEnablePerQuestionTimer={() => {
+                          setTimerMode('per-question');
+                          setSavedQuizId(null);
+                        }}
                         onUpdate={handleUpdateQuestion}
                         onDelete={handleDeleteQuestion}
                         onToggleBookmark={handleToggleBookmark}
@@ -1234,8 +1429,10 @@ export default function CreateQuizPage() {
                               min="1"
                               value={quizDuration}
                               onChange={(e) => {
-                                setQuizDuration(e.target.value);
-                                setSavedQuizId(null);
+                                if (e.target.value === '' || Number(e.target.value) >= 0) {
+                                  setQuizDuration(e.target.value);
+                                  setSavedQuizId(null);
+                                }
                               }}
                               placeholder="30"
                               className="bg-white text-slate-900 placeholder:text-slate-500 h-11 font-bold focus:bg-white border-2 border-white/90 shadow-md"
@@ -1273,10 +1470,13 @@ export default function CreateQuizPage() {
                             <Input
                               type="number"
                               min="5"
+                              step="5"
                               value={perQuestionDuration}
                               onChange={(e) => {
-                                setPerQuestionDuration(e.target.value);
-                                setSavedQuizId(null);
+                                if (e.target.value === '' || Number(e.target.value) >= 0) {
+                                  setPerQuestionDuration(e.target.value);
+                                  setSavedQuizId(null);
+                                }
                               }}
                               placeholder="60"
                               className="bg-white text-slate-900 placeholder:text-slate-500 h-11 font-bold focus:bg-white border-2 border-white/90 shadow-md"
@@ -1309,7 +1509,7 @@ export default function CreateQuizPage() {
                               ))}
                             </div>
                             <p className="text-[10px] font-bold text-white/85">
-                              Auto-advances on timeout • No back button
+                              Default for questions without a custom timer • Edit each card above • Auto-advances • No back button
                             </p>
                           </>
                         )}

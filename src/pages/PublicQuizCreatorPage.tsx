@@ -52,6 +52,7 @@ interface QuestionItem {
   explanation?: string;
   marks?: number;
   type?: 'mcq' | 'short-answer';
+  timeLimit?: number | null;
 }
 
 export default function PublicQuizCreatorPage() {
@@ -205,7 +206,8 @@ export default function PublicQuizCreatorPage() {
           answer: q.correctAnswer || q.answer || (q.options?.[0] ? (typeof q.options[0] === 'object' ? q.options[0].text : q.options[0]) : ''),
           explanation: q.explanation || '',
           marks: q.marks || 1,
-          type: q.type || 'mcq'
+          type: q.type || 'mcq',
+          timeLimit: q.timeLimit && Number(q.timeLimit) > 0 ? Math.max(5, Math.round(Number(q.timeLimit))) : null
         };
       });
 
@@ -239,7 +241,8 @@ export default function PublicQuizCreatorPage() {
         answer: q.correctAnswer || q.answer || '',
         explanation: q.explanation || '',
         marks: q.marks || 1,
-        type: q.type || 'mcq'
+        type: q.type || 'mcq',
+        timeLimit: q.timeLimit && Number(q.timeLimit) > 0 ? Math.max(5, Math.round(Number(q.timeLimit))) : null
       })));
     }
 
@@ -365,22 +368,40 @@ export default function PublicQuizCreatorPage() {
         allowInstantResults
       };
 
-      const normalizedQuestions = questions.map((q, i) => ({
-        question: q.question.trim() || `Question ${i + 1}`,
-        options: q.options.map(o => String(o || '').trim()).filter(Boolean),
-        answer: q.answer.trim() || q.options[0],
-        explanation: q.explanation || '',
-        marks: q.marks || 1,
-        type: q.type || 'mcq',
-        isSelected: true
-      }));
+      const normalizedQuestions = questions.map((q, i) => {
+        const parsedTime =
+          q.timeLimit !== undefined && q.timeLimit !== null && String(q.timeLimit).trim() !== ''
+            ? Math.round(Number(q.timeLimit))
+            : null;
+        return {
+          question: q.question.trim() || `Question ${i + 1}`,
+          options: q.options.map(o => String(o || '').trim()).filter(Boolean),
+          answer: q.answer.trim() || q.options[0],
+          explanation: q.explanation || '',
+          marks: q.marks || 1,
+          type: q.type || 'mcq',
+          timeLimit: parsedTime !== null && Number.isFinite(parsedTime) && parsedTime > 0 ? Math.max(5, parsedTime) : null,
+          isSelected: true
+        };
+      });
+
+      const safeDuration = Math.max(1, parseInt(durationMinutes) || 30);
+      const safePerQuestionDuration = Math.max(5, parseInt(perQuestionDuration) || 60);
+      const totalPerQuestionSeconds = normalizedQuestions.reduce(
+        (sum, q) => sum + (q.timeLimit && q.timeLimit > 0 ? q.timeLimit : safePerQuestionDuration),
+        0
+      );
+      const effectiveDuration =
+        timerMode === 'per-question'
+          ? Math.max(1, Math.ceil(totalPerQuestionSeconds / 60))
+          : safeDuration;
 
       const payload = {
         title: quizTitle.trim(),
         description: quizDescription.trim(),
-        duration: parseInt(durationMinutes) || 30,
+        duration: effectiveDuration,
         timerMode,
-        perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60),
+        perQuestionDuration: safePerQuestionDuration,
         questions: normalizedQuestions,
         difficulty: 'medium',
         questionType: 'mcq',
@@ -396,9 +417,9 @@ export default function PublicQuizCreatorPage() {
         await publicQuizAPI.updatePublicConfig(quizId, {
           isPublicLinkEnabled: true,
           publicRegistrationConfig: publicConfig,
-          duration: parseInt(durationMinutes) || 30,
+          duration: effectiveDuration,
           timerMode,
-          perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
+          perQuestionDuration: safePerQuestionDuration
         });
       } else {
         const saveRes = await quizAPI.save(payload);
@@ -407,9 +428,9 @@ export default function PublicQuizCreatorPage() {
           await publicQuizAPI.updatePublicConfig(quizId, {
             isPublicLinkEnabled: true,
             publicRegistrationConfig: publicConfig,
-            duration: parseInt(durationMinutes) || 30,
+            duration: effectiveDuration,
             timerMode,
-            perQuestionDuration: Math.max(5, parseInt(perQuestionDuration) || 60)
+            perQuestionDuration: safePerQuestionDuration
           });
         }
       }
@@ -1067,10 +1088,62 @@ export default function PublicQuizCreatorPage() {
                 <CardContent className="p-6 space-y-4 max-h-[500px] overflow-y-auto">
                   {questions.map((q, idx) => (
                     <div key={idx} className="p-4 rounded-2xl border border-border/60 bg-muted/10 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
-                          Question {idx + 1}
-                        </span>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
+                            Question {idx + 1}
+                          </span>
+                          {timerMode === 'per-question' || q.timeLimit ? (
+                            <div
+                              className={cn(
+                                "flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs",
+                                q.timeLimit
+                                  ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+                                  : "border-border/60 bg-background text-muted-foreground"
+                              )}
+                              title={`Custom timer (seconds) for Question ${idx + 1}. Blank uses default ${perQuestionDuration || 60}s.`}
+                            >
+                              <Clock className="w-3 h-3 text-indigo-600 shrink-0" />
+                              <input
+                                type="number"
+                                min={5}
+                                step={5}
+                                value={q.timeLimit ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === '') {
+                                    handleUpdateQuestion(idx, 'timeLimit', null);
+                                  } else if (Number(raw) >= 0) {
+                                    if (timerMode !== 'per-question') setTimerMode('per-question');
+                                    handleUpdateQuestion(idx, 'timeLimit', Number(raw));
+                                  }
+                                }}
+                                onBlur={(e) => {
+                                  const raw = e.target.value.trim();
+                                  if (raw !== '') {
+                                    const clamped = Math.max(5, Math.round(Number(raw)));
+                                    if (Number.isFinite(clamped)) {
+                                      handleUpdateQuestion(idx, 'timeLimit', clamped);
+                                    }
+                                  }
+                                }}
+                                placeholder={String(Math.max(5, parseInt(perQuestionDuration) || 60))}
+                                className="w-12 bg-transparent text-xs font-black text-center focus:outline-none [appearance:textfield]"
+                              />
+                              <span className="text-[10px] font-bold opacity-75">s</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setTimerMode('per-question')}
+                              className="flex items-center gap-1 rounded-lg border border-border/60 bg-background px-2 py-0.5 text-[10px] font-bold text-muted-foreground hover:border-indigo-300 hover:text-indigo-700 transition-colors"
+                              title="Enable per-question timers"
+                            >
+                              <Clock className="w-3 h-3" />
+                              <span>Set Timer</span>
+                            </button>
+                          )}
+                        </div>
                         <Button
                           type="button"
                           variant="ghost"
