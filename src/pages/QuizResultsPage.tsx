@@ -58,6 +58,7 @@ export default function QuizResultsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortConfig, setSortConfig] = useState<{ key: keyof QuizAttempt; direction: 'asc' | 'desc' } | null>(null);
   const [isResetting, setIsResetting] = useState<string | null>(null);
+  const [isRegrading, setIsRegrading] = useState(false);
 
   const fetchResults = useCallback(async () => {
     try {
@@ -169,6 +170,21 @@ export default function QuizResultsPage() {
       toast.error(err.response?.data?.message || "Failed to reset attempt");
     } finally {
       setIsResetting(null);
+    }
+  };
+
+  const handleRegradeStarted = async () => {
+    if (!quizId) return;
+    setIsRegrading(true);
+    try {
+      const res = await quizAPI.regradeStarted(quizId);
+      toast.success(res.data?.message || 'Marks calculated!');
+      await fetchResults();
+    } catch (err: any) {
+      console.error('Regrade error:', err);
+      toast.error(err.response?.data?.message || 'Failed to calculate pending marks');
+    } finally {
+      setIsRegrading(false);
     }
   };
 
@@ -285,6 +301,17 @@ export default function QuizResultsPage() {
         </div>
 
         <div className="flex flex-wrap gap-3 w-full md:w-auto">
+          {attempts.some(a => a.status === 'started' || a.status === 'in-progress') && (
+            <Button
+              onClick={handleRegradeStarted}
+              disabled={isRegrading}
+              className="h-12 md:h-14 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-[10px] tracking-wider rounded-xl shadow-md gap-2 active:scale-95 transition-all"
+            >
+              {isRegrading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>{isRegrading ? 'Calculating...' : 'Calculate Pending Marks'}</span>
+            </Button>
+          )}
+
           <Button
             onClick={() => {
               const isDesktopOrCap = typeof window !== 'undefined' && (

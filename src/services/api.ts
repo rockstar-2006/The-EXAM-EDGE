@@ -242,6 +242,15 @@ export const quizAPI = {
     }
   },
 
+  regradeStarted: async (quizId: string) => {
+    try {
+      return await httpClient.post(`/quiz/${quizId}/regrade-started`);
+    } catch (error: any) {
+      console.error('Error regrading pending attempts:', error);
+      throw error;
+    }
+  },
+
   getAllWithStats: async () => {
     try {
       return await httpClient.get('/quiz/results/all');
