@@ -1081,6 +1081,16 @@ export default function BookmarksPage() {
                             const existing = (allQuizzesRes.data || []).find(
                               (q: any) => q.title?.trim().toLowerCase() === activeFolder.name?.trim().toLowerCase()
                             );
+                            if (folderTimerMode === 'per-question') {
+                              const sec = Math.max(5, parseInt(folderPerQuestionSeconds) || 60);
+                              setBookmarks(prev => prev.map(b => {
+                                const bFolderId = b.folderId && typeof b.folderId === 'object' ? (b.folderId as any)._id : b.folderId;
+                                if (bFolderId === activeFolder._id && b.question) {
+                                  return { ...b, question: { ...b.question, timeLimit: sec } };
+                                }
+                                return b;
+                              }));
+                            }
                             if (existing) {
                               await publicQuizAPI.updatePublicConfig(existing._id, {
                                 duration: parseInt(folderDurationMinutes) || 30,
@@ -1093,7 +1103,11 @@ export default function BookmarksPage() {
                                   : `Updated! Overall quiz timer set to ${folderDurationMinutes} mins.`
                               );
                             } else {
-                              toast.success('Timer selected! Click "Copy Public Link" or "Form Editor" to publish.');
+                              toast.success(
+                                folderTimerMode === 'per-question'
+                                  ? `Applied ${folderPerQuestionSeconds}s to all questions! Click "Copy Public Link" to publish.`
+                                  : 'Timer selected! Click "Copy Public Link" or "Form Editor" to publish.'
+                              );
                             }
                           } catch {
                             toast.error('Failed to update quiz timer');
@@ -1126,6 +1140,9 @@ export default function BookmarksPage() {
                             }}
                             index={idx}
                             uploadedPdfFile={activePdfFile}
+                            timerMode={folderTimerMode}
+                            defaultTimeLimit={Math.max(5, parseInt(folderPerQuestionSeconds) || 60)}
+                            onEnablePerQuestionTimer={() => setFolderTimerMode('per-question')}
                             onUpdate={handleUpdateQuestion}
                             onDelete={() => handleDeleteBookmark(bookmark._id)}
                             onToggleBookmark={() => handleDeleteBookmark(bookmark._id)} // Serves as delete here
