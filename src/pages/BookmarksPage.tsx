@@ -878,7 +878,6 @@ export default function BookmarksPage() {
               <div className="col-span-full h-64 flex flex-col items-center justify-center border-2 border-dashed border-border/30 rounded-3xl bg-card/10 text-muted-foreground/50">
                 <Folder className="w-12 h-12 mb-4 opacity-20" />
                 <p className="text-sm font-bold uppercase tracking-widest">No folders found</p>
-                </div>
               </div>
             )}
 
