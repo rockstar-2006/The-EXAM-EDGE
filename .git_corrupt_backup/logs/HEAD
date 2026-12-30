@@ -1,0 +1,66 @@
+0000000000000000000000000000000000000000 447b42e43fe7620cb4c0d76b3d7e483a0ca9a0ca rockstar-2006 <bhushan.poojary2006@gmail.com> 1766480050 +0530	commit (initial): Initial commit for Faculty Quest Management System - Pure Faculty Portal
+447b42e43fe7620cb4c0d76b3d7e483a0ca9a0ca 0000000000000000000000000000000000000000 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766480051 +0530	Branch: renamed refs/heads/master to refs/heads/main
+0000000000000000000000000000000000000000 447b42e43fe7620cb4c0d76b3d7e483a0ca9a0ca rockstar-2006 <bhushan.poojary2006@gmail.com> 1766480051 +0530	Branch: renamed refs/heads/master to refs/heads/main
+447b42e43fe7620cb4c0d76b3d7e483a0ca9a0ca 5449ce6c7803a9a2de90f044773a2aca88651708 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766480589 +0530	commit: Fix web app vercel.json formatting and SPA routing
+5449ce6c7803a9a2de90f044773a2aca88651708 fb3f60953f31e8c90782ee357b93a8f17f538073 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766482527 +0530	commit: Fix web app vercel.json formatting and SPA routing
+fb3f60953f31e8c90782ee357b93a8f17f538073 9ff65fae7745bbb126287ed5cfb1903b69ec1d7e rockstar-2006 <bhushan.poojary2006@gmail.com> 1766482979 +0530	commit: Fix web app vercel.json formatting and SPA routing
+9ff65fae7745bbb126287ed5cfb1903b69ec1d7e 4aaf0d2e45eed6a68a69d057f3c76f78c4f43d59 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766483417 +0530	commit: Final branding fix and connection optimization
+4aaf0d2e45eed6a68a69d057f3c76f78c4f43d59 f73809d59ad12088b6b2fd377e26512c0b8bc809 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766484034 +0530	commit: Final branding fix and connection optimization
+f73809d59ad12088b6b2fd377e26512c0b8bc809 98c5d40655548c0edbdd6c7a9b0c76ec56e99888 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766485082 +0530	commit: Final branding fix and connection optimization
+98c5d40655548c0edbdd6c7a9b0c76ec56e99888 92e504e1df77b52eb99b2a45f59d2994a88bce8c rockstar-2006 <bhushan.poojary2006@gmail.com> 1766500692 +0530	commit: Final branding fix and connection optimization
+92e504e1df77b52eb99b2a45f59d2994a88bce8c 64e8a7e56e102b37326ca2311a95332415f580c3 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766514150 +0530	commit: FRONTEND: Increase timeouts to 20s to handle Vercel cold starts
+64e8a7e56e102b37326ca2311a95332415f580c3 44bf4d30481b135674aee530fc662da5faf1bec7 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766515633 +0530	commit: Migrate to Render backend: Update Frontend & Landing Page URLs
+44bf4d30481b135674aee530fc662da5faf1bec7 d10657e414744d36d7d061cccb35b2910a0ac1d7 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766516197 +0530	commit: FIX: Resolved 404 on reload and Security Update: Session-based login for Web
+d10657e414744d36d7d061cccb35b2910a0ac1d7 747aa80610202d8661f3870f5b73557aba804cb9 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766516629 +0530	commit: CRITICAL FIX: Ensure SPA reloads work correctly on Vercel
+747aa80610202d8661f3870f5b73557aba804cb9 3bd2b0e256e60ba0a9bb03b1b086d83419dfd6b8 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766516714 +0530	commit: FRONTEND: Increase timeouts to 20s to handle Vercel cold starts
+3bd2b0e256e60ba0a9bb03b1b086d83419dfd6b8 0415304c2ef4e6b30d6be316407b167b5d98dd87 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766517104 +0530	commit: FIX (Try 3): Minimal Vercel SPA routing
+0415304c2ef4e6b30d6be316407b167b5d98dd87 ba86f2d7a9ffc957c62d8151c3845b2a1ed20685 rockstar-2006 <bhushan.poojary2006@gmail.com> 1766546789 +0530	commit: FIX (Try 3): Minimal Vercel SPA routing
+ba86f2d7a9ffc957c62d8151c3845b2a1ed20685 ab4187b8edb20eb87981bf3440e3009f992e99f9 rockstar-2006 <bhushan.poojary2006@gmail.com> 1767280224 +0530	commit: updated
+ab4187b8edb20eb87981bf3440e3009f992e99f9 a7d12f3512757be39837cd5c2d5422cb0b42bf4c rockstar-2006 <bhushan.poojary2006@gmail.com> 1767283095 +0530	commit: updated
+a7d12f3512757be39837cd5c2d5422cb0b42bf4c 1c53166ad0bf3ff300eba8cdbfeb5eba307345a7 rockstar-2006 <bhushan.poojary2006@gmail.com> 1767283593 +0530	commit: updated
+1c53166ad0bf3ff300eba8cdbfeb5eba307345a7 bb1cc6783a8f3866d08ebac492c5727327275c69 rockstar-2006 <bhushan.poojary2006@gmail.com> 1767284088 +0530	commit: updated
+bb1cc6783a8f3866d08ebac492c5727327275c69 5090c71e0a18b1468392fd2618b474e9ac2a42c3 rockstar-2006 <bhushan.poojary2006@gmail.com> 1767628105 +0530	commit: latest updated by Bhushan
+5090c71e0a18b1468392fd2618b474e9ac2a42c3 34426914e8ecb08b97616f40e68a8a2c4b514ad7 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768243176 +0530	commit: latest updated by Bhushan
+34426914e8ecb08b97616f40e68a8a2c4b514ad7 62b5394d95ceb99ff0f9e7ee9d2f20874e5ee777 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768243555 +0530	commit: latest updated by Bhushan
+62b5394d95ceb99ff0f9e7ee9d2f20874e5ee777 b056e7e9cad7fd303807a3cc04f12f9a2eb755a6 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768245062 +0530	commit: latest updated by Bhushan
+b056e7e9cad7fd303807a3cc04f12f9a2eb755a6 78922a72515c5a1a2e80a13e1aaee06c8a67d4ac rockstar-2006 <bhushan.poojary2006@gmail.com> 1768246687 +0530	commit: latest updated by Bhushan
+78922a72515c5a1a2e80a13e1aaee06c8a67d4ac f2e1a20d87090d552ca29aebef1c61e66df32a8f rockstar-2006 <bhushan.poojary2006@gmail.com> 1768247368 +0530	commit: latest updated by Bhushan
+f2e1a20d87090d552ca29aebef1c61e66df32a8f 0a7670a1f9be01703576598bb85fbc1c6a0be8e4 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768248573 +0530	commit: latest updated by Bhushan
+0a7670a1f9be01703576598bb85fbc1c6a0be8e4 f90dd655bf21a3f1870011c899f8d2cb0edbc1ec rockstar-2006 <bhushan.poojary2006@gmail.com> 1768306744 +0530	commit: update
+f90dd655bf21a3f1870011c899f8d2cb0edbc1ec 40423b3908aecd339e2e67db5af907b113870533 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768308269 +0530	commit: latest updated by Bhushan
+40423b3908aecd339e2e67db5af907b113870533 ba4637a4ab3c7138fd194a2af6e417b06d25ee0c rockstar-2006 <bhushan.poojary2006@gmail.com> 1768309991 +0530	commit: latest updated by Bhushan
+ba4637a4ab3c7138fd194a2af6e417b06d25ee0c 7e488b0971489b851d73fd0090749d05097ca952 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768316330 +0530	commit: latest updated by Bhushan
+7e488b0971489b851d73fd0090749d05097ca952 fe5896d2d4764bdce5c3c7bd7fbb57621bbbfda5 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768319165 +0530	commit: latest updated by Bhushan
+fe5896d2d4764bdce5c3c7bd7fbb57621bbbfda5 c7bb8673783af4507ca23eed8521b44dffc45524 rockstar-2006 <bhushan.poojary2006@gmail.com> 1768321236 +0530	commit: latest updated by Bhushan
+c7bb8673783af4507ca23eed8521b44dffc45524 52453e5cf99e5a6e9180c281140793dd2b4fff9f rockstar-2006 <bhushan.poojary2006@gmail.com> 1775190486 +0530	commit: feat: Enhanced student experience and security in quiz portal
+52453e5cf99e5a6e9180c281140793dd2b4fff9f e8d082912933afaa6d6760fe9b4d1607eb3cdeec rockstar-2006 <bhushan.poojary2006@gmail.com> 1775190572 +0530	commit: chore: Enhanced security: updated .gitignore to prevent credential leaks
+e8d082912933afaa6d6760fe9b4d1607eb3cdeec 2be19e1f79105a881d5d73dd8d7c59ede7675ed2 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775191601 +0530	commit: feat: Final security overhaul: Native app tracking, 30s Safety Buffer visibility, and mobile scrolling fixes
+2be19e1f79105a881d5d73dd8d7c59ede7675ed2 dda87777ef1b5a33be0836a2efd88202b7b6b225 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775192354 +0530	commit: docs: finalized deployment guides and updated student components
+dda87777ef1b5a33be0836a2efd88202b7b6b225 b26e91e35cd7fd0fecfa1356fa5c5227e4d10788 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775224600 +0530	commit: feat: enhance student mobile quiz security and dashboard
+b26e91e35cd7fd0fecfa1356fa5c5227e4d10788 777c6da5dfb1fc14ba0d232671b14dda19ebd3b3 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775277179 +0530	commit: done
+777c6da5dfb1fc14ba0d232671b14dda19ebd3b3 b6a3df3d6eb4c094d098fa69c268bb9d387b8928 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775493826 +0530	commit: Update code
+b6a3df3d6eb4c094d098fa69c268bb9d387b8928 3780036091d8e608236c4e480f9e385363e2afc3 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775494287 +0530	commit: updated
+3780036091d8e608236c4e480f9e385363e2afc3 a4d0229605e32a687ce8263a912bbd786b8bdb7d rockstar-2006 <bhushan.poojary2006@gmail.com> 1775579837 +0530	commit: Fix student login with case-insensitive USN and improved logging
+a4d0229605e32a687ce8263a912bbd786b8bdb7d e340c22c9d882959e79759af03575e8712fabfad rockstar-2006 <bhushan.poojary2006@gmail.com> 1775754051 +0530	commit: Fix toFixed crashes, implement Top 5 leaderboard, fix 401 auth errors, and resolve React key warnings
+e340c22c9d882959e79759af03575e8712fabfad fb9ed782466ed9f22aba7f32ff64ec035dc505de rockstar-2006 <bhushan.poojary2006@gmail.com> 1775754666 +0530	commit: gemini
+fb9ed782466ed9f22aba7f32ff64ec035dc505de 928594ed4244a2aa3d4ab7246d778e675213904f rockstar-2006 <bhushan.poojary2006@gmail.com> 1775754971 +0530	commit: Force Gemini API v1 to resolve 404 error
+928594ed4244a2aa3d4ab7246d778e675213904f 005ec149972475ad8e1b9d58cece2ca5f45b8aac rockstar-2006 <bhushan.poojary2006@gmail.com> 1775755026 +0530	commit: Fix TS error and simplify Gemini config for compatibility
+005ec149972475ad8e1b9d58cece2ca5f45b8aac edf49908c18bffa2a5a0dd4e28dd155115bfa55d rockstar-2006 <bhushan.poojary2006@gmail.com> 1775755182 +0530	commit: Update model to gemini-3.1-pro-preview
+edf49908c18bffa2a5a0dd4e28dd155115bfa55d f414a2caf497ccb88824e6620b915e83107b2284 rockstar-2006 <bhushan.poojary2006@gmail.com> 1775755472 +0530	commit: Revert to gemini-1.5-flash to resolve 429 quota error
+f414a2caf497ccb88824e6620b915e83107b2284 1c0cfdeebf833130d92a6896f4b663fc176f007e rockstar-2006 <bhushan.poojary2006@gmail.com> 1775827931 +0530	commit: updated
+1c0cfdeebf833130d92a6896f4b663fc176f007e a125496f62e2a153b990bf5804ea459b147823cb rockstar-2006 <bhushan.poojary2006@gmail.com> 1781115973 +0530	commit: Updated
+a125496f62e2a153b990bf5804ea459b147823cb 75682e442c2819391852a63ef6d57919e63733d8 rockstar-2006 <bhushan.poojary2006@gmail.com> 1793209391 +0530	commit: updated
+75682e442c2819391852a63ef6d57919e63733d8 625a04f3fe4843e6dd3fe69711348365f4a71559 rockstar-2006 <bhushan.poojary2006@gmail.com> 1793235441 +0530	commit: updated
+625a04f3fe4843e6dd3fe69711348365f4a71559 40cf8872e07e6734b6ecc57aa44d163fddf79c2c rockstar-2006 <bhushan.poojary2006@gmail.com> 1793376208 +0530	commit: updated
+40cf8872e07e6734b6ecc57aa44d163fddf79c2c 8c39ddc1633f5147284c75c3656450383fc55ea9 rockstar-2006 <bhushan.poojary2006@gmail.com> 1794417428 +0530	commit: updated
+8c39ddc1633f5147284c75c3656450383fc55ea9 ef56892bccddd5302462f2ea2c314a5a865d677d rockstar-2006 <bhushan.poojary2006@gmail.com> 1794417722 +0530	commit: updated
+ef56892bccddd5302462f2ea2c314a5a865d677d 68fc06ffdcb917f791ab4c4c5a4f0a993ede6e71 rockstar-2006 <bhushan.poojary2006@gmail.com> 1794543698 +0530	commit: Fix admin dashboard bookmark sync and quiz save validation
+68fc06ffdcb917f791ab4c4c5a4f0a993ede6e71 12dc078e9118a7920fb6b2d64ac513de4f2e1f8b rockstar-2006 <bhushan.poojary2006@gmail.com> 1795526227 +0530	commit: updated
+12dc078e9118a7920fb6b2d64ac513de4f2e1f8b cfcbabbf692e02a4116c60385bf4b028456be72b rockstar-2006 <bhushan.poojary2006@gmail.com> 1795526830 +0530	commit: updated
+cfcbabbf692e02a4116c60385bf4b028456be72b 716598a9e41d4f63a3adb7f4ef545f6ce3a2d07b rockstar-2006 <bhushan.poojary2006@gmail.com> 1795527292 +0530	commit: upddated
+716598a9e41d4f63a3adb7f4ef545f6ce3a2d07b 82b3de45966d52b1f3688f3f8a35072f1e9b7c3e rockstar-2006 <bhushan.poojary2006@gmail.com> 1795530289 +0530	commit: updated
+82b3de45966d52b1f3688f3f8a35072f1e9b7c3e 502b33ce24bd07bce19892702ce31189c53b6a0a rockstar-2006 <bhushan.poojary2006@gmail.com> 1795758012 +0530	commit: updated
+502b33ce24bd07bce19892702ce31189c53b6a0a 8c5bba332234842c375d1524c9dd2fca06d66e3b rockstar-2006 <bhushan.poojary2006@gmail.com> 1795758645 +0530	commit: updated
+8c5bba332234842c375d1524c9dd2fca06d66e3b 1c52b758fe9442bb5e714fc7e246dbcecf2c9750 rockstar-2006 <bhushan.poojary2006@gmail.com> 1795759015 +0530	commit: updated
+1c52b758fe9442bb5e714fc7e246dbcecf2c9750 1421342032313a53d148abb743d7bf4b1d9e1632 rockstar-2006 <bhushan.poojary2006@gmail.com> 1798344911 +0530	commit: Add per-question timer mode with auto-advance and no-back navigation
+1421342032313a53d148abb743d7bf4b1d9e1632 9d8b4ff6d1a2f24a44d50da5e4ec52a5ed2214ac rockstar-2006 <bhushan.poojary2006@gmail.com> 1798345920 +0530	commit: updated

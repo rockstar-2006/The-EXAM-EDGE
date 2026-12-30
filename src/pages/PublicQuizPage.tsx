@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { useParams } from 'react-router-dom';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +15,6 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   ChevronRight,
   ChevronLeft,
   Send,
@@ -24,16 +22,13 @@ import {
   User,
   GraduationCap,
   Award,
-  Layers,
   Maximize2,
   AlertCircle,
-  RefreshCw,
   Loader2,
   BookOpen,
-  FileCheck2,
-  Check
+  FileCheck2
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { AcademicTextRenderer } from '@/components/AcademicTextRenderer';
@@ -46,6 +41,7 @@ interface Question {
   options?: string[];
   imageUrl?: string;
   marks?: number;
+  timeLimit?: number | null;
 }
 
 interface RegistrationConfig {
@@ -68,7 +64,6 @@ interface RegistrationConfig {
 export default function PublicQuizPage() {
   const { quizId, code } = useParams<{ quizId?: string; code?: string }>();
   const targetIdentifier = (code || quizId || '').trim();
-  const navigate = useNavigate();
 
   // Phase: 'loading' | 'register' | 'rules' | 'active' | 'completed' | 'blocked' | 'error'
   const [phase, setPhase] = useState<'loading' | 'register' | 'rules' | 'active' | 'completed' | 'blocked' | 'error'>('loading');
@@ -104,126 +99,81 @@ export default function PublicQuizPage() {
   const [lastViolationReason, setLastViolationReason] = useState('');
   const [showWarningModal, setShowWarningModal] = useState(false);
   const [isOutsideApp, setIsOutsideApp] = useState(false);
-  const [remainingEscapeTime, setRemainingEscapeTime] = useState(30);
 
-  // Proctoring Refs
+  // Refs for fresh state inside timers/listeners
   const lastViolationTime = useRef(0);
   const isSecurityPaused = useRef(false);
   const isTransitioning = useRef(false);
-  const escapeTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const warningCountRef = useRef(0);
-  const isOutsideAppRef = useRef(false);
-  const answersRef = useRef<string[]>([]);
   const attemptIdRef = useRef('');
-
-  useEffect(() => {
-    answersRef.current = answers;
-  }, [answers]);
+  const answersRef = useRef<string[]>([]);
+  const warningCountRef = useRef(0);
 
   useEffect(() => {
     attemptIdRef.current = attemptId;
   }, [attemptId]);
 
   useEffect(() => {
-    isOutsideAppRef.current = isOutsideApp;
-  }, [isOutsideApp]);
+    answersRef.current = answers;
+  }, [answers]);
 
-  // 1. Initial Load: Fetch Quiz Info & Registration Config
+  // 1. Fetch public quiz info
   useEffect(() => {
     if (!targetIdentifier) {
-      setErrorMessage('Invalid assessment link. No quiz ID or code provided.');
+      setErrorMessage('Invalid quiz link.');
       setPhase('error');
       return;
     }
 
-    const loadQuiz = async () => {
+    const loadQuizInfo = async () => {
+      setPhase('loading');
       try {
         const res = await publicQuizAPI.getQuizInfo(targetIdentifier);
         if (res.data?.success) {
           setQuizInfo(res.data.quiz);
           setRegConfig(res.data.registrationConfig || {});
-          
-          const levels = res.data.registrationConfig?.academicLevels || [];
-          if (levels.length > 0) {
-            setAcademicLevel(levels[0]);
+          if (res.data.quiz?.timerMode === 'per-question') {
+            setTimerMode('per-question');
+            setPerQuestionDuration(res.data.quiz.perQuestionDuration || 60);
           }
           setPhase('register');
         } else {
-          setErrorMessage(res.data?.message || 'Assessment not found or closed.');
+          setErrorMessage(res.data?.message || 'Unable to load assessment.');
           setPhase('error');
         }
       } catch (err: any) {
-        console.error('Public quiz load error:', err);
-        setErrorMessage(err.response?.data?.message || 'Unable to connect to the examination portal.');
+        setErrorMessage(err.response?.data?.message || 'Assessment link is invalid or unavailable.');
         setPhase('error');
       }
     };
 
-    loadQuiz();
-  }, [quizId]);
+    loadQuizInfo();
+  }, [targetIdentifier]);
 
-  // 2. Escape Buffer Countdown (Grace period if window lost focus)
-  useEffect(() => {
-    if (phase !== 'active') return;
-
-    if (isOutsideApp) {
-      setRemainingEscapeTime(30);
-      escapeTimerRef.current = setInterval(() => {
-        setRemainingEscapeTime((prev) => {
-          if (prev <= 1) {
-            clearInterval(escapeTimerRef.current!);
-            handleProctoringViolation('ESCAPE_BUFFER_EXCEEDED', 'Left examination window for more than 30 seconds');
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (escapeTimerRef.current) {
-        clearInterval(escapeTimerRef.current);
-        escapeTimerRef.current = null;
-      }
-      setRemainingEscapeTime(30);
-    }
-
-    return () => {
-      if (escapeTimerRef.current) clearInterval(escapeTimerRef.current);
-    };
-  }, [isOutsideApp, phase]);
-
-  // 3. Security Violation Dispatcher
-  const handleProctoringViolation = useCallback(async (type: string, reason: string) => {
-    if (isSecurityPaused.current || isTransitioning.current) return;
-
+  // 2. Proctoring violation handler
+  const handleProctoringViolation = useCallback(async (violationType: string, reasonText: string) => {
+    if (isTransitioning.current || isSecurityPaused.current) return;
     const now = Date.now();
-    if (now - lastViolationTime.current < 2000) return; // Debounce rapid triggers
+    if (now - lastViolationTime.current < 2500) return;
     lastViolationTime.current = now;
 
     const nextCount = warningCountRef.current + 1;
     warningCountRef.current = nextCount;
     setWarningCount(nextCount);
-    setLastViolationReason(reason);
+    setLastViolationReason(reasonText);
 
-    try {
-      if (attemptIdRef.current) {
-        await publicQuizAPI.logViolation(attemptIdRef.current, type, reason);
-      }
-    } catch (e) {
-      console.warn('Failed to report violation:', e);
+    if (attemptIdRef.current) {
+      publicQuizAPI.logViolation(attemptIdRef.current, violationType, reasonText).catch(() => {});
     }
 
     if (nextCount >= 3) {
-      // 3 strikes: Auto-terminate
-      isSecurityPaused.current = true;
-      toast.error('Maximum proctoring strikes reached. Submitting assessment...');
-      handleAutoSubmitOnViolation('Max violations (3 strikes) reached: Tab switching / Exit');
+      await handleAutoSubmitOnViolation(reasonText);
     } else {
       isSecurityPaused.current = true;
       setShowWarningModal(true);
     }
   }, []);
 
-  // 4. Auto-submit on 3 strikes
+  // 3. Auto-submit on 3 strikes
   const handleAutoSubmitOnViolation = async (reasonText: string) => {
     setIsSubmitting(true);
     try {
@@ -232,7 +182,7 @@ export default function PublicQuizPage() {
         setSubmissionResult(res.data?.results || res.data?.result || null);
       }
       setPhase('blocked');
-    } catch (err: any) {
+    } catch {
       setPhase('blocked');
     } finally {
       setIsSubmitting(false);
@@ -240,7 +190,7 @@ export default function PublicQuizPage() {
     }
   };
 
-  // 5. Lockdown Event Listeners
+  // 4. Lockdown Event Listeners (Desktop + Android Mobile anti-copying & focus checks)
   useEffect(() => {
     if (phase !== 'active') return;
 
@@ -270,9 +220,15 @@ export default function PublicQuizPage() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'PrintScreen' || (e.altKey && e.key === 'Tab') || (e.ctrlKey && ['c', 'v', 'u', 'p', 's'].includes(e.key.toLowerCase()))) {
+      if (
+        e.key === 'PrintScreen' ||
+        e.key === 'F12' ||
+        (e.altKey && e.key === 'Tab') ||
+        (e.ctrlKey && ['c', 'v', 'x', 'u', 'p', 's', 'a'].includes(e.key.toLowerCase())) ||
+        (e.metaKey && ['c', 'v', 'x', 'u', 'p', 's', 'a'].includes(e.key.toLowerCase()))
+      ) {
         e.preventDefault();
-        toast.warning('Keyboard shortcut disabled during examination');
+        toast.warning('Keyboard shortcuts & copying are disabled during examination');
         return false;
       }
     };
@@ -282,12 +238,22 @@ export default function PublicQuizPage() {
       return false;
     };
 
+    const handleClipboardBlock = (e: ClipboardEvent | DragEvent) => {
+      e.preventDefault();
+      toast.warning('Copying and pasting are disabled during the exam.');
+      return false;
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('copy', handleClipboardBlock as EventListener);
+    document.addEventListener('cut', handleClipboardBlock as EventListener);
+    document.addEventListener('paste', handleClipboardBlock as EventListener);
+    document.addEventListener('dragstart', handleClipboardBlock as EventListener);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -296,10 +262,14 @@ export default function PublicQuizPage() {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('copy', handleClipboardBlock as EventListener);
+      document.removeEventListener('cut', handleClipboardBlock as EventListener);
+      document.removeEventListener('paste', handleClipboardBlock as EventListener);
+      document.removeEventListener('dragstart', handleClipboardBlock as EventListener);
     };
   }, [phase, handleProctoringViolation]);
 
-  // 6. Exam Countdown Timer & Auto-Save
+  // 5. Exam Countdown Timer
   useEffect(() => {
     if (phase !== 'active' || timeLeft <= 0) return;
 
@@ -311,7 +281,7 @@ export default function PublicQuizPage() {
               const nextIdx = currentIdx + 1;
               toast.info(`Time up for Question ${currentIdx + 1}! Moving to next question...`);
               setCurrentIdx(nextIdx);
-              return (questions[nextIdx] as any)?.timeLimit || perQuestionDuration || 60;
+              return questions[nextIdx]?.timeLimit || perQuestionDuration || 60;
             } else {
               clearInterval(timer);
               toast.info('Time expired! Submitting your examination...');
@@ -332,7 +302,7 @@ export default function PublicQuizPage() {
     return () => clearInterval(timer);
   }, [phase, timeLeft, timerMode, currentIdx, questions, perQuestionDuration]);
 
-  // Auto-save answers every 5 seconds
+  // 6. Auto-save answers every 5 seconds
   useEffect(() => {
     if (phase !== 'active' || !attemptId) return;
 
@@ -341,7 +311,7 @@ export default function PublicQuizPage() {
         if (attemptIdRef.current && answersRef.current.length > 0) {
           await publicQuizAPI.saveProgress(attemptIdRef.current, answersRef.current);
         }
-      } catch (err) {
+      } catch {
         // silent sync
       }
     }, 5000);
@@ -349,7 +319,6 @@ export default function PublicQuizPage() {
     return () => clearInterval(autoSaveTimer);
   }, [phase, attemptId]);
 
-  // Helper: Request Fullscreen
   const enterFullscreenSafely = async () => {
     try {
       const doc = document.documentElement as any;
@@ -358,8 +327,8 @@ export default function PublicQuizPage() {
       } else if (doc.webkitRequestFullscreen) {
         await doc.webkitRequestFullscreen();
       }
-    } catch (e) {
-      console.warn('Fullscreen request bypassed or blocked by browser policy:', e);
+    } catch {
+      // Mobile browsers may ignore fullscreen API
     }
   };
 
@@ -369,7 +338,7 @@ export default function PublicQuizPage() {
       if (document.fullscreenElement || doc.webkitFullscreenElement) {
         if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       }
-    } catch (e) {}
+    } catch {}
   };
 
   // Step 1: Proceed from Registration form to Rules
@@ -388,11 +357,23 @@ export default function PublicQuizPage() {
       toast.error('Please select your class or academic level');
       return;
     }
+    if (regConfig.requireBranch && !studentBranch.trim()) {
+      toast.error(`Please enter your ${regConfig.branchLabel || 'Branch'}`);
+      return;
+    }
+    if (regConfig.requireSection && !studentSection.trim()) {
+      toast.error(`Please enter your ${regConfig.sectionLabel || 'Section'}`);
+      return;
+    }
+    if (regConfig.requireEmail && !studentEmail.trim()) {
+      toast.error('Please enter your email address');
+      return;
+    }
 
     setPhase('rules');
   };
 
-  // Step 2: Start Exam & Enter Fullscreen Lockdown
+  // Step 2: Start Exam
   const handleStartExam = async () => {
     if (!agreedToTerms) {
       toast.error('You must agree to the examination rules to proceed');
@@ -427,12 +408,16 @@ export default function PublicQuizPage() {
 
         setAttemptId(res.data.attemptId);
         setQuestions(receivedQuestions);
-        setAnswers(new Array(receivedQuestions.length).fill(''));
+        if (Array.isArray(res.data.savedAnswers) && res.data.savedAnswers.length === receivedQuestions.length) {
+          setAnswers(res.data.savedAnswers);
+        } else {
+          setAnswers(new Array(receivedQuestions.length).fill(''));
+        }
         setTimerMode(mode);
         setPerQuestionDuration(pqSec);
 
         if (mode === 'per-question') {
-          setTimeLeft((receivedQuestions[0] as any)?.timeLimit || pqSec);
+          setTimeLeft(receivedQuestions[0]?.timeLimit || pqSec);
         } else {
           setTimeLeft((res.data.duration || quizInfo?.duration || 30) * 60);
         }
@@ -464,22 +449,31 @@ export default function PublicQuizPage() {
     });
   };
 
-  // Submit assessment
+  // Submit assessment (with automatic retry once on transient failure)
   const handleSubmitQuiz = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
 
+    const submitOnce = async () => {
+      return await publicQuizAPI.submitQuiz(attemptIdRef.current, answersRef.current, false, '');
+    };
+
     try {
       if (attemptIdRef.current) {
-        const res = await publicQuizAPI.submitQuiz(attemptIdRef.current, answersRef.current, false, '');
+        let res;
+        try {
+          res = await submitOnce();
+        } catch {
+          // Retry once in case of transient network hiccup
+          res = await submitOnce();
+        }
         setSubmissionResult(res.data?.results || res.data?.result || null);
       }
       setPhase('completed');
       toast.success('Assessment submitted successfully!');
     } catch (err: any) {
       console.error('Submission error:', err);
-      toast.error('Failed to submit, but progress was saved. Contact instructor.');
-      setPhase('completed');
+      toast.error('Submission failed due to network error. Please click Submit again.');
     } finally {
       setIsSubmitting(false);
       exitFullscreenSafely();
@@ -500,39 +494,65 @@ export default function PublicQuizPage() {
     '1st PUC / 11th Grade',
     '2nd PUC / 12th Grade',
     'Diploma',
-    'Undergraduate (B.Tech / B.Sc / B.Com)',
+    'Undergraduate - 1st Year',
+    'Undergraduate - 2nd Year',
+    'Undergraduate - 3rd Year',
+    'Undergraduate - 4th Year',
     'Postgraduate / Masters',
     'Other'
   ];
 
   // ==========================================
-  // RENDER: Loading or Error
+  // RENDER: Loading
   // ==========================================
   if (phase === 'loading') {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="w-16 h-16 rounded-2xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center mb-4 animate-pulse shadow-sm">
-          <Loader2 className="w-8 h-8 animate-spin" />
-        </div>
-        <p className="text-sm font-bold text-slate-800 uppercase tracking-widest">Loading Examination Portal...</p>
-        <p className="text-xs text-slate-500 mt-1">Please wait while the assessment is prepared.</p>
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 gap-4">
+        <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Loading Examination...</p>
       </div>
     );
   }
 
+  // ==========================================
+  // RENDER: Error
+  // ==========================================
   if (phase === 'error') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <Card className="bg-white border-slate-200 text-slate-900 shadow-xl max-w-md w-full rounded-3xl p-6 sm:p-8 text-center space-y-4">
-          <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
-            <AlertCircle className="w-8 h-8" />
+        <Card className="max-w-md w-full bg-white border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-xl">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
+            <AlertCircle className="w-7 h-7" />
           </div>
-          <h2 className="text-2xl font-black text-slate-900">Exam Portal Notice</h2>
-          <p className="text-sm text-slate-600 leading-relaxed font-medium">
-            {errorMessage || 'This examination link is invalid or closed by the instructor.'}
+          <h2 className="text-xl font-black text-slate-900">Assessment Unavailable</h2>
+          <p className="text-sm text-slate-600 font-medium">{errorMessage}</p>
+        </Card>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // RENDER: Blocked (3 Strikes)
+  // ==========================================
+  if (phase === 'blocked') {
+    return (
+      <div className="min-h-screen bg-rose-50/40 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full bg-white border-rose-200 rounded-3xl p-8 text-center space-y-5 shadow-xl">
+          <div className="w-16 h-16 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-2xl font-black text-rose-700">Examination Terminated</h2>
+            <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">Security Strikes Exceeded (3/3)</p>
+          </div>
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
+            {lastViolationReason || 'Multiple proctoring violations detected.'}
+          </div>
+          <p className="text-xs text-slate-600">
+            Your answers up to this point have been recorded. Contact your instructor if you need a reset.
           </p>
-          <Button onClick={() => window.location.reload()} className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs">
-            Try Again
+          <Button onClick={() => window.close()} className="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs">
+            Close Window
           </Button>
         </Card>
       </div>
@@ -540,80 +560,106 @@ export default function PublicQuizPage() {
   }
 
   // ==========================================
-  // RENDER: Phase 4 — Completed or Blocked
+  // RENDER: Completed
   // ==========================================
-  if (phase === 'completed' || phase === 'blocked') {
-    const isPass = submissionResult ? submissionResult.isPassed : false;
-    const hasDetailedScore = submissionResult && submissionResult.score !== undefined && regConfig.allowInstantResults !== false;
-
+  if (phase === 'completed') {
+    const detailedResults = Array.isArray(submissionResult?.detailedResults) ? submissionResult.detailedResults : [];
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-slate-50 py-10 px-4 flex items-center justify-center">
         <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
+          initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="max-w-lg w-full"
+          className={cn("w-full space-y-6", detailedResults.length > 0 ? "max-w-2xl" : "max-w-md")}
         >
-          <Card className="bg-white border-slate-200 shadow-2xl rounded-3xl overflow-hidden text-slate-900 p-6 sm:p-8 space-y-6">
-            <div className="text-center space-y-3">
-              <div className={cn(
-                "w-20 h-20 rounded-3xl flex items-center justify-center mx-auto border shadow-sm",
-                phase === 'blocked'
-                  ? "bg-rose-50 text-rose-600 border-rose-200"
-                  : isPass
-                    ? "bg-emerald-50 text-emerald-600 border-emerald-200"
-                    : "bg-indigo-50 text-indigo-600 border-indigo-200"
-              )}>
-                {phase === 'blocked' ? (
-                  <ShieldAlert className="w-10 h-10" />
-                ) : (
-                  <CheckCircle2 className="w-10 h-10" />
-                )}
-              </div>
-
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
-                {phase === 'blocked' ? 'Exam Terminated' : 'Exam Submitted Successfully!'}
-              </h2>
+          <Card className="bg-white border-slate-200 rounded-3xl p-8 text-center space-y-5 shadow-xl">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto border border-indigo-200">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-2xl font-black text-slate-900">Exam Submitted Successfully!</h2>
               <p className="text-xs text-slate-500 font-medium">
-                {phase === 'blocked'
-                  ? lastViolationReason || 'Session terminated due to proctoring policy strikes.'
-                  : `Your answers for "${quizInfo?.title}" have been recorded.`}
+                Your answers for "{quizInfo?.title}" have been recorded.
               </p>
             </div>
 
-            {/* Candidate Summary Pill */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex items-center justify-between text-xs">
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between text-left">
               <div>
-                <p className="font-bold text-slate-900 text-sm">{studentName}</p>
-                <p className="text-slate-500 font-mono text-[11px] mt-0.5">
-                  {studentRollNo ? `Roll No: ${studentRollNo}` : ''} {academicLevel ? `• ${academicLevel}` : ''}
+                <p className="text-sm font-black text-slate-900">{studentName}</p>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  {studentRollNo ? `Roll No: ${studentRollNo}` : ''}{academicLevel ? ` • ${academicLevel}` : ''}
                 </p>
               </div>
-              <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 font-bold text-[10px]">
-                {studentSection ? `Sec ${studentSection}` : 'Submitted'}
+              <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 text-[10px] font-bold">
+                Submitted
               </Badge>
             </div>
 
-            {/* Score Display (If faculty enabled instant results) */}
-            {hasDetailedScore && phase !== 'blocked' && (
-              <div className="bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-100 rounded-2xl p-6 text-center space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">Your Exam Score</p>
-                <div className="text-4xl font-black text-indigo-950">
-                  {submissionResult.score} <span className="text-lg text-slate-500 font-normal">/ {submissionResult.maxMarks}</span>
-                </div>
-                <div className="flex items-center justify-center gap-2 pt-1">
-                  <Badge className={cn("text-xs font-bold px-3 py-0.5", isPass ? "bg-emerald-600 text-white" : "bg-amber-600 text-white")}>
-                    {submissionResult.percentage}% • {isPass ? 'PASSED' : 'COMPLETED'}
-                  </Badge>
-                </div>
+            {submissionResult && typeof submissionResult.score !== 'undefined' ? (
+              <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Your Score</p>
+                <p className="text-3xl font-black text-emerald-700">
+                  {submissionResult.score} / {submissionResult.maxMarks}
+                </p>
+                <p className="text-xs font-bold text-emerald-800">
+                  {Number(submissionResult.percentage || 0).toFixed(1)}%
+                </p>
+              </div>
+            ) : (
+              <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100 text-xs text-slate-600 font-medium">
+                Detailed evaluation and answers will be published by your instructor.
               </div>
             )}
 
-            {!hasDetailedScore && phase !== 'blocked' && (
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center">
-                <FileCheck2 className="w-8 h-8 text-indigo-600 mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-700">
-                  Detailed evaluation and answers will be published by your instructor.
-                </p>
+            {detailedResults.length > 0 && (
+              <div className="space-y-4 text-left pt-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                  Answer Review ({detailedResults.filter((r: any) => r.isCorrect).length} / {detailedResults.length} Correct)
+                </h3>
+                <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                  {detailedResults.map((item: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={cn(
+                        "p-4 rounded-2xl border space-y-2.5",
+                        item.isCorrect ? "border-emerald-200 bg-emerald-50/30" : "border-rose-200 bg-rose-50/30"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 leading-relaxed">
+                          {idx + 1}. {item.question}
+                        </p>
+                        <Badge
+                          className={cn(
+                            "text-[10px] font-bold shrink-0",
+                            item.isCorrect ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
+                          )}
+                        >
+                          {item.isCorrect ? 'Correct' : 'Incorrect'}
+                        </Badge>
+                      </div>
+
+                      <div className="space-y-1 text-xs">
+                        <p className="font-medium text-slate-700">
+                          <span className="font-bold text-slate-500">Your Option: </span>
+                          <span className={item.isCorrect ? "text-emerald-700 font-bold" : "text-rose-700 font-bold"}>
+                            {item.studentAnswer || 'Not Answered'}
+                          </span>
+                        </p>
+                        {!item.isCorrect && item.correctAnswer && (
+                          <p className="font-medium text-slate-700">
+                            <span className="font-bold text-slate-500">Correct Answer: </span>
+                            <span className="text-emerald-700 font-bold">{item.correctAnswer}</span>
+                          </p>
+                        )}
+                        {item.explanation && (
+                          <p className="text-[11px] text-slate-600 italic pt-1 border-t border-slate-200/70">
+                            {item.explanation}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -630,16 +676,12 @@ export default function PublicQuizPage() {
   }
 
   // ==========================================
-  // RENDER: Phase 2 — Pre-Exam Proctoring Rules & Fullscreen Agreement
+  // RENDER: Phase 2 — Pre-Exam Proctoring Rules
   // ==========================================
   if (phase === 'rules') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="max-w-xl w-full"
-        >
+        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="max-w-xl w-full">
           <Card className="bg-white border-slate-200 text-slate-900 shadow-xl rounded-3xl p-6 sm:p-8 space-y-6">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-200 shrink-0">
@@ -653,13 +695,13 @@ export default function PublicQuizPage() {
 
             <div className="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200 text-xs text-slate-700 leading-relaxed">
               <p className="font-bold text-slate-900 flex items-center gap-2 text-sm">
-                <Maximize2 className="w-4 h-4 text-indigo-600" /> Fullscreen Mode Required
+                <Maximize2 className="w-4 h-4 text-indigo-600" /> Fullscreen & Anti-Copy Mode Required
               </p>
               <ul className="space-y-2 list-disc list-inside text-slate-600 pl-1 font-medium">
-                <li>This exam must be taken in <strong>Fullscreen Mode</strong> without leaving the screen.</li>
+                <li>This exam must be taken without leaving the screen or switching apps/tabs.</li>
                 <li><strong>Do not switch tabs, minimize, or open other windows</strong> — doing so triggers a warning.</li>
                 <li>You are allowed up to <strong>3 strikes</strong> before the exam auto-submits.</li>
-                <li><strong>Copying and right-clicking</strong> are disabled.</li>
+                <li><strong>Copying, text selection, and right-clicking</strong> are disabled on both desktop and mobile.</li>
                 <li>Your answers are <strong>automatically saved</strong> as you select them.</li>
                 {(quizInfo?.timerMode === 'per-question' || timerMode === 'per-question') && (
                   <li className="text-indigo-700 font-bold">
@@ -676,47 +718,38 @@ export default function PublicQuizPage() {
                   {studentRollNo ? `Roll No: ${studentRollNo} • ` : ''}{academicLevel}
                 </p>
               </div>
-              <Badge className="bg-indigo-600 text-white text-[10px] font-bold">
-                {quizInfo?.duration} Mins Duration
-              </Badge>
+              <Badge className="bg-indigo-600 text-white text-[10px] font-bold">Verified</Badge>
             </div>
 
-            <label className="flex items-start gap-3 p-3.5 bg-slate-50 hover:bg-slate-100/70 rounded-xl border border-slate-200 cursor-pointer transition-colors">
+            <label className="flex items-start gap-3 cursor-pointer p-2">
               <input
                 type="checkbox"
                 checked={agreedToTerms}
                 onChange={(e) => setAgreedToTerms(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded text-indigo-600 accent-indigo-600 cursor-pointer"
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
-              <span className="text-xs text-slate-700 font-semibold select-none">
-                I agree to follow the examination rules and keep the window in full screen.
+              <span className="text-xs text-slate-700 font-medium leading-relaxed">
+                I agree to abide by the examination rules and understand that leaving the exam window will trigger proctoring strikes.
               </span>
             </label>
 
             <div className="flex gap-3">
               <Button
+                type="button"
                 variant="outline"
                 onClick={() => setPhase('register')}
-                className="h-12 px-5 border-slate-300 text-slate-700 hover:bg-slate-100 font-bold text-xs rounded-xl"
+                className="h-12 px-5 rounded-xl font-bold text-xs"
               >
                 Back
               </Button>
               <Button
-                disabled={!agreedToTerms || isStarting}
+                type="button"
+                disabled={isStarting || !agreedToTerms}
                 onClick={handleStartExam}
-                className="flex-1 h-12 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md gap-2"
+                className="flex-1 h-12 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-xs uppercase tracking-wider shadow-md"
               >
-                {isStarting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Launching Fullscreen Exam...</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="w-4 h-4" />
-                    <span>Start Exam in Fullscreen</span>
-                  </>
-                )}
+                {isStarting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <FileCheck2 className="w-4 h-4 mr-2" />}
+                {isStarting ? 'Starting Exam...' : 'Start Examination'}
               </Button>
             </div>
           </Card>
@@ -731,12 +764,7 @@ export default function PublicQuizPage() {
   if (phase === 'register') {
     return (
       <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 flex items-center justify-center">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="max-w-xl w-full space-y-5"
-        >
-          {/* Header Card matching website theme */}
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="max-w-xl w-full space-y-5">
           <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-md text-slate-900 space-y-3">
             <div className="flex items-center gap-2 text-indigo-600 text-xs font-black uppercase tracking-wider">
               <GraduationCap className="w-4 h-4" />
@@ -757,9 +785,7 @@ export default function PublicQuizPage() {
               <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 px-3 py-1 font-bold text-xs gap-1.5 shadow-xs">
                 <Clock className="w-3.5 h-3.5" />
                 {quizInfo?.timerMode === 'per-question'
-                  ? quizInfo?.hasCustomQuestionTimers
-                    ? `Per-Question Timers • ${Math.floor((quizInfo?.totalQuestionTimerSeconds || 0) / 60)}m ${(quizInfo?.totalQuestionTimerSeconds || 0) % 60}s Total (No Back)`
-                    : `${quizInfo?.perQuestionDuration || 60}s / Question (No Back)`
+                  ? `${quizInfo?.perQuestionDuration || 60}s / Question (No Back)`
                   : `${quizInfo?.duration} Minutes Duration`}
               </Badge>
               <Badge className="bg-purple-50 text-purple-700 border-purple-200 px-3 py-1 font-bold text-xs gap-1.5 shadow-xs">
@@ -773,17 +799,8 @@ export default function PublicQuizPage() {
             </div>
           </div>
 
-          {/* Registration Form Card */}
           <Card className="bg-white border-slate-200 text-slate-900 rounded-3xl shadow-xl overflow-hidden p-6 sm:p-8">
             <form onSubmit={handleProceedToRules} className="space-y-5">
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-lg font-black text-slate-900">Student Details</h2>
-                <p className="text-xs text-slate-500 font-medium">
-                  Please enter your details before starting the examination.
-                </p>
-              </div>
-
-              {/* Student Name */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center justify-between">
                   <span>{regConfig.nameLabel || 'Full Name'}</span>
@@ -801,7 +818,6 @@ export default function PublicQuizPage() {
                 </div>
               </div>
 
-              {/* Roll No / USN / Reg No */}
               {regConfig.requireRollNo !== false && (
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center justify-between">
@@ -821,7 +837,6 @@ export default function PublicQuizPage() {
                 </div>
               )}
 
-              {/* Academic Level (High School, PUC 1/2, Degree, etc.) */}
               {regConfig.requireAcademicLevel !== false && (
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center justify-between">
@@ -843,7 +858,6 @@ export default function PublicQuizPage() {
                 </div>
               )}
 
-              {/* Branch / Section */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {regConfig.requireBranch && (
                   <div className="space-y-1.5">
@@ -853,7 +867,7 @@ export default function PublicQuizPage() {
                     <Input
                       value={studentBranch}
                       onChange={(e) => setStudentBranch(e.target.value)}
-                      placeholder="e.g. Science / PCMB / CS"
+                      placeholder="e.g. Science / CS"
                       className="h-12 bg-white border-slate-300 text-slate-900 rounded-xl font-medium"
                     />
                   </div>
@@ -867,21 +881,19 @@ export default function PublicQuizPage() {
                     <Input
                       value={studentSection}
                       onChange={(e) => setStudentSection(e.target.value.toUpperCase())}
-                      placeholder="e.g. Section A"
-                      className="h-12 bg-white border-slate-300 text-slate-900 rounded-xl font-medium uppercase font-mono"
+                      placeholder="e.g. A"
+                      className="h-12 bg-white border-slate-300 text-slate-900 rounded-xl font-medium"
                     />
                   </div>
                 )}
               </div>
 
-              {/* Email */}
               {regConfig.requireEmail && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Email Address
-                  </Label>
+                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-700">Email Address</Label>
                   <Input
                     type="email"
+                    required
                     value={studentEmail}
                     onChange={(e) => setStudentEmail(e.target.value)}
                     placeholder="student@college.edu"
@@ -892,9 +904,9 @@ export default function PublicQuizPage() {
 
               <Button
                 type="submit"
-                className="w-full h-14 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm uppercase tracking-wider rounded-xl shadow-lg shadow-indigo-600/25 active:scale-[0.99] transition-all gap-2"
+                className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-xs uppercase tracking-wider shadow-md gap-2"
               >
-                <span>Continue to Exam Rules</span>
+                <span>Proceed to Exam Rules</span>
                 <ChevronRight className="w-4 h-4" />
               </Button>
             </form>
@@ -905,45 +917,41 @@ export default function PublicQuizPage() {
   }
 
   // ==========================================
-  // RENDER: Phase 3 — Active Lockdown Examination (Clean Theme)
+  // RENDER: Phase 3 — Active Examination (Anti-Copy Desktop + Android)
   // ==========================================
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col select-none text-slate-900">
-
-      {/* ⚠️ Grace Period Buffer Banner (If student navigated away) */}
-      <AnimatePresence>
-        {isOutsideApp && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="bg-rose-600 text-white px-4 py-2 text-center text-xs font-bold flex items-center justify-center gap-2 shadow-lg z-50"
-          >
-            <AlertTriangle className="w-4 h-4 animate-bounce" />
-            <span>
-              WARNING: You left the exam window! Return immediately. Auto-terminate in: {remainingEscapeTime}s
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Clean Top Navigation Bar matching Website Theme */}
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-8 py-3.5 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+    <div
+      className={cn(
+        "min-h-screen bg-slate-50 flex flex-col select-none transition-all",
+        isOutsideApp && "blur-md"
+      )}
+      style={{
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none'
+      }}
+      onCopy={(e) => e.preventDefault()}
+      onCut={(e) => e.preventDefault()}
+      onPaste={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <GraduationCap className="w-5 h-5" />
           </div>
-          <div>
-            <h1 className="text-sm font-black text-slate-900 truncate max-w-[220px] sm:max-w-md">
+          <div className="min-w-0">
+            <h1 className="text-sm font-black text-slate-900 truncate max-w-[200px] sm:max-w-md">
               {quizInfo?.title}
             </h1>
-            <p className="text-[11px] text-slate-500 font-mono font-medium truncate max-w-[220px] sm:max-w-md">
+            <p className="text-[11px] text-slate-500 font-mono font-medium truncate max-w-[200px] sm:max-w-md">
               {studentName} {studentRollNo ? `• ${studentRollNo}` : ''}
             </p>
           </div>
         </div>
 
-        {/* Status Indicators & Clock */}
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -956,13 +964,14 @@ export default function PublicQuizPage() {
             </Badge>
           )}
 
-          {/* Time Remaining Pill */}
-          <div className={cn(
-            "flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono font-bold text-sm shadow-xs",
-            (timerMode === 'per-question' ? timeLeft <= 10 : timeLeft < 300)
-              ? "bg-rose-50 border-rose-300 text-rose-700 animate-pulse"
-              : "bg-indigo-50 border-indigo-200 text-indigo-700"
-          )}>
+          <div
+            className={cn(
+              "flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono font-bold text-sm shadow-xs",
+              (timerMode === 'per-question' ? timeLeft <= 10 : timeLeft < 300)
+                ? "bg-rose-50 border-rose-300 text-rose-700 animate-pulse"
+                : "bg-indigo-50 border-indigo-200 text-indigo-700"
+            )}
+          >
             <Clock className="w-4 h-4 text-indigo-600" />
             {timerMode === 'per-question' && (
               <span className="text-[10px] uppercase tracking-wider font-black opacity-80">
@@ -974,10 +983,8 @@ export default function PublicQuizPage() {
         </div>
       </header>
 
-      {/* Progress Line */}
       <Progress value={progressPercent} className="h-1 bg-slate-200 rounded-none" />
 
-      {/* Main Examination Workspace */}
       <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col justify-center">
         {currentQ ? (
           <motion.div
@@ -987,7 +994,6 @@ export default function PublicQuizPage() {
             transition={{ duration: 0.2 }}
             className="space-y-6"
           >
-            {/* Question Counter & Status */}
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
                 Question {currentIdx + 1} of {questions.length}
@@ -997,64 +1003,59 @@ export default function PublicQuizPage() {
               </span>
             </div>
 
-            {/* Question Body Card - Crisp White Theme & 100% Readable Text */}
             <Card className="bg-white border border-slate-200 text-slate-900 rounded-3xl p-6 sm:p-8 shadow-md space-y-6">
-              
-              {/* Question Text - Big, Bold, Crisp Dark Slate */}
-              <div className="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed">
-                <AcademicTextRenderer
-                  content={currentQ.question || (currentQ as any).text || (currentQ.imageUrl ? 'Refer to the figure below to answer this question:' : `Question ${currentIdx + 1}`)}
-                  isQuestion={true}
-                  imageUrl={currentQ.imageUrl}
-                  className="text-slate-900 font-bold"
-                />
+              <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+                <AcademicTextRenderer content={currentQ.question} isQuestion imageUrl={currentQ.imageUrl} />
               </div>
 
-              {/* MCQ Options */}
-              {currentQ.options && currentQ.options.length > 0 && (
-                <div className="space-y-3 pt-2">
-                  {currentQ.options.map((opt, optIdx) => {
-                    const optLabel = String.fromCharCode(65 + optIdx); // A, B, C, D
+              {currentQ.type !== 'short-answer' && Array.isArray(currentQ.options) && currentQ.options.length > 0 ? (
+                <div className="space-y-3">
+                  {currentQ.options.map((opt, idx) => {
                     const isSelected = answers[currentIdx] === opt;
-
+                    const letter = String.fromCharCode(65 + idx);
                     return (
                       <button
-                        key={optIdx}
+                        key={idx}
                         type="button"
                         onClick={() => handleSelectAnswer(opt)}
                         className={cn(
-                          "w-full text-left p-4 rounded-2xl border-2 transition-all flex items-start gap-4 group cursor-pointer",
+                          "w-full p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3.5",
                           isSelected
-                            ? "bg-indigo-50/80 border-indigo-600 text-slate-900 shadow-sm"
-                            : "bg-slate-50/60 hover:bg-slate-100/80 border-slate-200 text-slate-800"
+                            ? "border-indigo-600 bg-indigo-50/70 shadow-sm"
+                            : "border-slate-200 bg-white hover:border-slate-300"
                         )}
                       >
-                        <span className={cn(
-                          "w-8 h-8 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0 transition-colors",
-                          isSelected
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "bg-white border border-slate-300 text-slate-600 group-hover:border-slate-400"
-                        )}>
-                          {optLabel}
-                        </span>
-                        <span className="text-base font-medium mt-1 leading-relaxed text-slate-900">
-                          <AcademicTextRenderer content={opt} className="text-slate-900 font-medium" />
+                        <div
+                          className={cn(
+                            "w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0",
+                            isSelected ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600"
+                          )}
+                        >
+                          {letter}
+                        </div>
+                        <span className={cn("text-sm font-semibold", isSelected ? "text-indigo-950 font-bold" : "text-slate-700")}>
+                          {opt}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-              )}
-
-              {/* Short Answer Field (if question has no options) */}
-              {(!currentQ.options || currentQ.options.length === 0) && (
-                <div className="space-y-2 pt-2">
-                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Type Your Answer</Label>
+              ) : (
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Your Answer</Label>
                   <Textarea
+                    rows={5}
                     value={answers[currentIdx] || ''}
                     onChange={(e) => handleSelectAnswer(e.target.value)}
-                    placeholder="Enter your response here..."
-                    className="min-h-[120px] bg-white border-slate-300 text-slate-900 rounded-xl text-base font-medium focus:ring-indigo-500"
+                    onCopy={(e) => e.preventDefault()}
+                    onCut={(e) => e.preventDefault()}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      toast.warning('Pasting is disabled during the exam.');
+                    }}
+                    placeholder="Type your answer here..."
+                    className="rounded-2xl border-slate-300 bg-slate-50 focus:bg-white text-slate-900 font-medium select-text"
+                    style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                   />
                 </div>
               )}
@@ -1066,7 +1067,7 @@ export default function PublicQuizPage() {
                 <Button
                   variant="outline"
                   disabled={currentIdx === 0}
-                  onClick={() => setCurrentIdx(prev => prev - 1)}
+                  onClick={() => setCurrentIdx((prev) => prev - 1)}
                   className="h-12 px-6 rounded-xl border-slate-300 text-slate-700 hover:bg-slate-100 font-bold text-xs gap-1.5"
                 >
                   <ChevronLeft className="w-4 h-4" /> Previous
@@ -1085,7 +1086,7 @@ export default function PublicQuizPage() {
                       const nextIdx = currentIdx + 1;
                       setCurrentIdx(nextIdx);
                       if (timerMode === 'per-question') {
-                        setTimeLeft((questions[nextIdx] as any)?.timeLimit || perQuestionDuration || 60);
+                        setTimeLeft(questions[nextIdx]?.timeLimit || perQuestionDuration || 60);
                       }
                     }}
                     className="h-12 px-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 shadow-md"
@@ -1105,7 +1106,7 @@ export default function PublicQuizPage() {
               </div>
             </div>
 
-            {/* Quick Question Jump Grid */}
+            {/* Question Grid */}
             <div className="pt-4 border-t border-slate-200">
               <div className="flex flex-wrap gap-2 justify-center">
                 {questions.map((_, idx) => {
@@ -1142,46 +1143,39 @@ export default function PublicQuizPage() {
         ) : null}
       </main>
 
-      {/* Footer Info */}
-      <footer className="p-4 text-center text-[11px] text-slate-400 font-mono border-t border-slate-200 bg-white">
-        Faculty Quest Proctored Examination • Fullscreen Active
-      </footer>
-
-      {/* ⚠️ Strike Warning Dialog */}
-      <Dialog open={showWarningModal} onOpenChange={(open) => {
-        if (!open) {
-          setShowWarningModal(false);
-          isSecurityPaused.current = false;
-        }
-      }}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900 rounded-3xl p-6 sm:p-8 max-w-md shadow-2xl">
-          <DialogHeader className="text-center space-y-3">
-            <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
-              <AlertTriangle className="w-8 h-8" />
+      {/* Proctoring Warning Modal */}
+      <Dialog
+        open={showWarningModal}
+        onOpenChange={(open) => {
+          if (!open) {
+            isSecurityPaused.current = false;
+            setShowWarningModal(false);
+          }
+        }}
+      >
+        <DialogContent className="rounded-3xl max-w-sm p-6 text-center space-y-4">
+          <DialogHeader>
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200 mb-2">
+              <ShieldAlert className="w-6 h-6" />
             </div>
-            <DialogTitle className="text-xl font-black text-rose-600">
-              Security Warning [Strike {warningCount}/3]
-            </DialogTitle>
-            <DialogDescription className="text-slate-600 text-xs leading-relaxed font-medium">
-              {lastViolationReason || 'You left the examination window or opened external software.'}
-              <br /><br />
-              <strong className="text-slate-900 block bg-slate-50 p-3 rounded-xl border border-slate-200">
-                You have {3 - warningCount} strike(s) remaining. At 3 strikes, your examination will automatically submit.
-              </strong>
+            <DialogTitle className="text-xl font-black text-rose-600 text-center">Security Warning</DialogTitle>
+            <DialogDescription className="text-xs font-bold uppercase tracking-wider text-slate-500 text-center">
+              Strike {warningCount} of 3
             </DialogDescription>
           </DialogHeader>
-
-          <DialogFooter className="pt-2">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+            {lastViolationReason}
+          </div>
+          <DialogFooter>
             <Button
               onClick={() => {
-                setShowWarningModal(false);
                 isSecurityPaused.current = false;
-                const doc = document.documentElement as any;
-                if (doc.requestFullscreen) doc.requestFullscreen().catch(() => {});
+                setShowWarningModal(false);
+                enterFullscreenSafely();
               }}
-              className="w-full h-12 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs"
+              className="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs"
             >
-              I Understand — Return to Exam
+              Return to Examination
             </Button>
           </DialogFooter>
         </DialogContent>
