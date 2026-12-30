@@ -4,7 +4,7 @@ import {
   Search, BookOpen, Target,
   FileText, Plus, FolderPlus, MoreVertical,
   CalendarClock, Check, FolderEdit, Download, FileSpreadsheet, FileText as FileTextIcon, File as FileWord,
-  Scissors, Upload, X, Globe, Copy, ExternalLink, Settings
+  Scissors, Upload, X, Globe, Copy, ExternalLink, Settings, Clock
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle } from 'docx';
@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
-import { bookmarksAPI, foldersAPI, quizAPI, studentsAPI } from '@/services/api';
+import { bookmarksAPI, foldersAPI, quizAPI, studentsAPI, publicQuizAPI } from '@/services/api';
 import { Question, Student } from '@/types';
 import { QuestionEditor } from '@/components/QuestionEditor';
 import {
@@ -73,6 +73,12 @@ export default function BookmarksPage() {
   // Course PDF reference for snipping figures directly into bookmarked questions
   const [activePdfFile, setActivePdfFile] = useState<File | null>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+
+  // Folder Quiz Timer Settings (applies to all questions in the folder)
+  const [folderTimerMode, setFolderTimerMode] = useState<'overall' | 'per-question'>('overall');
+  const [folderDurationMinutes, setFolderDurationMinutes] = useState('30');
+  const [folderPerQuestionSeconds, setFolderPerQuestionSeconds] = useState('60');
+  const [isSavingTimer, setIsSavingTimer] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -377,6 +383,12 @@ export default function BookmarksPage() {
 
       if (existing) {
         quizId = existing._id;
+        await publicQuizAPI.updatePublicConfig(quizId, {
+          isPublicLinkEnabled: true,
+          duration: parseInt(folderDurationMinutes) || 30,
+          timerMode: folderTimerMode,
+          perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60)
+        });
       } else {
         if (type === 'folder') {
           const folderQuestions = bookmarks
@@ -396,7 +408,9 @@ export default function BookmarksPage() {
             title: title,
             description: `Assessment generated from Bookmarks collection "${title}"`,
             questions: folderQuestions.map((q: any) => ({ ...q, isSelected: true })),
-            duration: Math.max(10, folderQuestions.length * 2),
+            duration: parseInt(folderDurationMinutes) || Math.max(10, folderQuestions.length * 2),
+            timerMode: folderTimerMode,
+            perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60),
             difficulty: 'medium',
             questionType: 'mcq',
             isPublicLinkEnabled: true
@@ -406,6 +420,9 @@ export default function BookmarksPage() {
           const qz = folderOrItem.quiz || folderOrItem;
           const res = await quizAPI.save({
             ...qz,
+            duration: parseInt(folderDurationMinutes) || qz.duration || 30,
+            timerMode: folderTimerMode,
+            perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60),
             questions: (qz.questions || []).map((q: any) => ({ ...q, isSelected: true })),
             isPublicLinkEnabled: true
           });
@@ -453,6 +470,12 @@ export default function BookmarksPage() {
 
       if (existing) {
         quizId = existing._id;
+        await publicQuizAPI.updatePublicConfig(quizId, {
+          isPublicLinkEnabled: true,
+          duration: parseInt(folderDurationMinutes) || 30,
+          timerMode: folderTimerMode,
+          perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60)
+        });
       } else {
         if (type === 'folder') {
           const folderQuestions = bookmarks
@@ -470,7 +493,9 @@ export default function BookmarksPage() {
           const res = await quizAPI.save({
             title: title,
             questions: folderQuestions.map((q: any) => ({ ...q, isSelected: true })),
-            duration: Math.max(10, folderQuestions.length * 2),
+            duration: parseInt(folderDurationMinutes) || Math.max(10, folderQuestions.length * 2),
+            timerMode: folderTimerMode,
+            perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60),
             isPublicLinkEnabled: true
           });
           quizId = res.data.quizId || res.data.quiz?._id;
@@ -478,6 +503,9 @@ export default function BookmarksPage() {
           const qz = folderOrItem.quiz || folderOrItem;
           const res = await quizAPI.save({
             ...qz,
+            duration: parseInt(folderDurationMinutes) || qz.duration || 30,
+            timerMode: folderTimerMode,
+            perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60),
             questions: (qz.questions || []).map((q: any) => ({ ...q, isSelected: true })),
             isPublicLinkEnabled: true
           });
@@ -522,7 +550,9 @@ export default function BookmarksPage() {
           title: sharingItem.name,
           description: `Shared collection: ${sharingItem.name}`,
           questions: folderQuestions.map((q: any) => ({ ...q, isSelected: true })),
-          duration: folderQuestions.length * 2, // Estimate 2 mins per question
+          duration: parseInt(folderDurationMinutes) || folderQuestions.length * 2,
+          timerMode: folderTimerMode,
+          perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60),
           difficulty: 'mixed',
           questionType: 'mixed',
           isScheduled,
@@ -848,6 +878,7 @@ export default function BookmarksPage() {
               <div className="col-span-full h-64 flex flex-col items-center justify-center border-2 border-dashed border-border/30 rounded-3xl bg-card/10 text-muted-foreground/50">
                 <Folder className="w-12 h-12 mb-4 opacity-20" />
                 <p className="text-sm font-bold uppercase tracking-widest">No folders found</p>
+                </div>
               </div>
             )}
 
@@ -932,7 +963,154 @@ export default function BookmarksPage() {
                 <p className="text-sm font-bold uppercase tracking-widest mt-2 opacity-50">Save questions here from the Quiz Creator</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4">
+              <div className="space-y-4">
+                {/* ⏱️ Overall vs Per-Question Timer Bar for the Whole Collection */}
+                <Card className="border-indigo-200/80 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-4 sm:p-5">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-indigo-600" />
+                        <h3 className="text-xs font-black uppercase tracking-wider text-foreground">
+                          Collection Quiz Timer (Applies to All {displayedBookmarks.length} Questions)
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground font-medium">
+                        {folderTimerMode === 'per-question'
+                          ? 'Per-Question Mode: Each question gets its own countdown, auto-advances, and disables going back.'
+                          : 'Overall Quiz Mode: Students get one total time limit for the entire quiz.'}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="grid grid-cols-2 gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-border">
+                        <button
+                          type="button"
+                          onClick={() => setFolderTimerMode('overall')}
+                          className={cn(
+                            "px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                            folderTimerMode === 'overall' ? "bg-indigo-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          Overall Quiz
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFolderTimerMode('per-question')}
+                          className={cn(
+                            "px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                            folderTimerMode === 'per-question' ? "bg-indigo-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          Per Question
+                        </button>
+                      </div>
+
+                      {folderTimerMode === 'overall' ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Input
+                            type="number"
+                            min="1"
+                            value={folderDurationMinutes}
+                            onChange={(e) => setFolderDurationMinutes(e.target.value)}
+                            className="h-9 w-20 text-xs font-black bg-white dark:bg-slate-900"
+                          />
+                          <span className="text-[10px] font-bold text-muted-foreground mr-1">mins</span>
+                          {[
+                            { label: '15m', value: '15' },
+                            { label: '30m', value: '30' },
+                            { label: '1 hr', value: '60' },
+                            { label: '2 hr', value: '120' }
+                          ].map((p) => (
+                            <button
+                              key={p.value}
+                              type="button"
+                              onClick={() => setFolderDurationMinutes(p.value)}
+                              className={cn(
+                                "px-2 py-1 rounded-lg text-[10px] font-bold uppercase border",
+                                folderDurationMinutes === p.value
+                                  ? "bg-indigo-600 text-white border-indigo-600"
+                                  : "bg-white dark:bg-slate-900 text-muted-foreground border-border hover:bg-muted"
+                              )}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Input
+                            type="number"
+                            min="5"
+                            value={folderPerQuestionSeconds}
+                            onChange={(e) => setFolderPerQuestionSeconds(e.target.value)}
+                            className="h-9 w-20 text-xs font-black bg-white dark:bg-slate-900"
+                          />
+                          <span className="text-[10px] font-bold text-muted-foreground mr-1">sec/Q</span>
+                          {[
+                            { label: '30s', value: '30' },
+                            { label: '45s', value: '45' },
+                            { label: '60s', value: '60' },
+                            { label: '90s', value: '90' },
+                            { label: '2m', value: '120' }
+                          ].map((p) => (
+                            <button
+                              key={p.value}
+                              type="button"
+                              onClick={() => setFolderPerQuestionSeconds(p.value)}
+                              className={cn(
+                                "px-2 py-1 rounded-lg text-[10px] font-bold uppercase border",
+                                folderPerQuestionSeconds === p.value
+                                  ? "bg-indigo-600 text-white border-indigo-600"
+                                  : "bg-white dark:bg-slate-900 text-muted-foreground border-border hover:bg-muted"
+                              )}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isSavingTimer}
+                        onClick={async () => {
+                          if (!activeFolder) return;
+                          setIsSavingTimer(true);
+                          try {
+                            const allQuizzesRes = await quizAPI.getAll();
+                            const existing = (allQuizzesRes.data || []).find(
+                              (q: any) => q.title?.trim().toLowerCase() === activeFolder.name?.trim().toLowerCase()
+                            );
+                            if (existing) {
+                              await publicQuizAPI.updatePublicConfig(existing._id, {
+                                duration: parseInt(folderDurationMinutes) || 30,
+                                timerMode: folderTimerMode,
+                                perQuestionDuration: Math.max(5, parseInt(folderPerQuestionSeconds) || 60)
+                              });
+                              toast.success(
+                                folderTimerMode === 'per-question'
+                                  ? `Updated! All questions set to ${folderPerQuestionSeconds}s each (no back).`
+                                  : `Updated! Overall quiz timer set to ${folderDurationMinutes} mins.`
+                              );
+                            } else {
+                              toast.success('Timer selected! Click "Copy Public Link" or "Form Editor" to publish.');
+                            }
+                          } catch {
+                            toast.error('Failed to update quiz timer');
+                          } finally {
+                            setIsSavingTimer(false);
+                          }
+                        }}
+                        className="h-9 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] uppercase tracking-wider rounded-xl"
+                      >
+                        {isSavingTimer ? 'Saving...' : 'Save Timer'}
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+
+                <div className="grid grid-cols-1 gap-4">
                 {displayedBookmarks.map((bookmark, idx) => {
                   if (bookmark.question) {
                     const q = bookmark.question;
@@ -996,6 +1174,7 @@ export default function BookmarksPage() {
                   }
                   return null;
                 })}
+                </div>
               </div>
             )}
           </motion.div>
