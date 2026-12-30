@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
-const CURRENT_APP_VERSION = '2.0.1';
+const CURRENT_APP_VERSION = '1.2.0';
 
 interface UpdateInfo {
   version: string;
