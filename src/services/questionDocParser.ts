@@ -105,11 +105,15 @@ export function parseTextContent(rawText: string): Question[] {
     if (questionText) {
       if (options.length >= 2) {
         type = 'mcq';
-        // If answer is single letter like 'A' or 'Option A', map to option text
-        const letterMatch = answer.match(/^(?:Option\s*)?([A-D])$/i);
+        // If answer is a letter like 'A', 'Option A', or 'B — explanation', map to option text
+        const letterMatch = answer.match(/^(?:Option\s*)?([A-D])(?:\s*$|\s*[\)\.\:\—\–\-]\s*(.*))/i);
         if (letterMatch) {
           const letterIndex = letterMatch[1].toUpperCase().charCodeAt(0) - 65;
           if (options[letterIndex]) {
+            const trailingNote = (letterMatch[2] || '').trim();
+            if (trailingNote && !explanation) {
+              explanation = trailingNote;
+            }
             answer = options[letterIndex];
           }
         }
