@@ -301,14 +301,14 @@ export default function QuizResultsPage() {
         </div>
 
         <div className="flex flex-wrap gap-3 w-full md:w-auto">
-          {attempts.some(a => a.status === 'started' || a.status === 'in-progress') && (
+          {attempts.length > 0 && (
             <Button
               onClick={handleRegradeStarted}
               disabled={isRegrading}
               className="h-12 md:h-14 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-[10px] tracking-wider rounded-xl shadow-md gap-2 active:scale-95 transition-all"
             >
               {isRegrading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              <span>{isRegrading ? 'Calculating...' : 'Calculate Pending Marks'}</span>
+              <span>{isRegrading ? 'Calculating...' : 'Calculate / Recalculate Marks'}</span>
             </Button>
           )}
 
